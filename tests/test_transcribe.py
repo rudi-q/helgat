@@ -1,0 +1,82 @@
+"""Regression tests on bundled synthetic clips (expected outputs verified by running)."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import parselmouth
+import pytest
+
+from helgat import speech2gat2
+
+DATA = Path(__file__).parent / "data"
+DIALOGUE = DATA / "g4_pizza_dialogue.wav"
+RISE = DATA / "g5_okay_rise.wav"
+STRESS = DATA / "t4_YOUR_boosted.wav"
+
+
+@pytest.fixture(scope="module")
+def dialogue():
+    return speech2gat2.transcribe(DIALOGUE)
+
+
+def test_dialogue_lines(dialogue):
+    assert len(dialogue.lines) == 7
+    assert dialogue.lines[0].text == "pizza again toNIGHT?"
+    assert [line.is_pause for line in dialogue.lines] == [False, True, False, True, False, True, False]
+    assert str(dialogue).startswith("001   S:")
+    assert [line.number for line in dialogue.lines] == list(range(1, 8))
+
+
+def test_final_rise():
+    assert [line.text for line in speech2gat2.transcribe(RISE).lines] == ["oKAY?"]
+
+
+def test_contrastive_stress():
+    assert [line.text for line in speech2gat2.transcribe(STRESS).lines] == ["i didn't take YOUR car."]
+
+
+def test_window_times_are_in_source_seconds():
+    t = speech2gat2.transcribe(DIALOGUE, start=3.2, end=5.0)
+    assert [line.text for line in t.lines] == ["I had pizza yesterday."]
+    assert t.start == 3.2 and t.end == 5.0
+    assert all(3.2 <= w.start <= w.end <= 5.0 for w in t.words)
+
+
+def test_numpy_and_sound_inputs_match_file():
+    snd = parselmouth.Sound(str(RISE))
+    expected = [line.text for line in speech2gat2.transcribe(RISE).lines]
+    from_array = speech2gat2.transcribe(snd.values[0], sample_rate=int(snd.sampling_frequency))
+    from_sound = speech2gat2.transcribe(snd)
+    assert [line.text for line in from_array.lines] == expected
+    assert [line.text for line in from_sound.lines] == expected
+
+
+def test_json_round_trip():
+    t = speech2gat2.transcribe(RISE)
+    d = json.loads(t.to_json())
+    last = d["lines"][0]["symbols"][-1]
+    assert last["kind"] == "final" and last["text"] == "?" and last["reason"]
+    assert d["thresholds"] == speech2gat2.THRESHOLDS
+    assert d["weights"] == speech2gat2.WEIGHTS
+
+
+def test_html_rendering(dialogue):
+    html = dialogue._repr_html_()
+    assert "toNIGHT" in html and "title=" in html and "dotted" in html
+
+
+@pytest.mark.parametrize("start,end", [(1.0, 0.5), (-1.0, None), (5.0, 5.0)])
+def test_bad_windows(start, end):
+    with pytest.raises(ValueError):
+        speech2gat2.transcribe(RISE, start=start, end=end)
+
+
+def test_numpy_needs_sample_rate():
+    with pytest.raises(ValueError):
+        speech2gat2.transcribe(np.zeros(16000))
+
+
+def test_missing_file():
+    with pytest.raises(FileNotFoundError):
+        speech2gat2.transcribe(DATA / "does_not_exist.wav")

@@ -1,0 +1,248 @@
+"""Public API: transcribe(audio, start=None, end=None) -> Transcript."""
+
+from __future__ import annotations
+
+import html
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+import numpy as np
+import parselmouth
+
+from . import engine, rules
+
+WHISPER_MODEL = "base.en"  # English only
+LANGUAGE = "en"
+
+
+# ---------------------------------------------------------------- result types
+@dataclass
+class Symbol:
+    """One element of a GAT 2 line.
+
+    kind is one of: "word" (plain word), "accent" (word carrying the focus accent,
+    with the accented syllable in CAPS), "final" (final pitch movement: ? , - ; .),
+    "pause" ((.) (-) (--) (---) or a measured pause like (1.4)) and "jump" (↑ or ↓).
+    """
+
+    text: str
+    kind: str
+    reason: str | None  # the measurement behind the symbol; None for plain words
+    uncertain: bool  # True when the decision was close to a threshold
+    start: float | None  # seconds in the source audio
+    end: float | None
+
+
+@dataclass
+class Line:
+    """One line of the transcript: an intonation phrase, or a pause between phrases."""
+
+    number: int
+    text: str  # the line's content without number and speaker, e.g. "pizza again toNIGHT?"
+    start: float  # seconds in the source audio
+    end: float
+    is_pause: bool
+    symbols: list[Symbol] = field(default_factory=list)
+
+
+@dataclass
+class SyllableInfo:
+    """Acoustic measurements of one syllable."""
+
+    start: float
+    end: float
+    peak: float  # time of the syllable nucleus
+    f0_st: float | None  # maximum F0 in semitones relative to the speaker's median
+    intensity_db: float | None  # mean intensity
+    prominence: float | None  # weighted z-score (see WEIGHTS)
+
+
+@dataclass
+class WordInfo:
+    """A recognised word with its timing, prominence and syllables."""
+
+    text: str
+    start: float
+    end: float
+    prominence: float | None  # the word's strongest syllable
+    syllables: list[SyllableInfo] = field(default_factory=list)
+
+
+@dataclass
+class Transcript:
+    """A draft GAT 2 transcript. All times are seconds in the source audio."""
+
+    text: str  # the full transcript, one numbered line per intonation phrase or pause
+    lines: list[Line]
+    words: list[WordInfo]
+    start: float  # analysed window in the source audio
+    end: float
+    speaker_f0_hz: float  # the speaker's median F0 in the window
+    thresholds: dict[str, float]
+    weights: dict[str, float]
+
+    def __str__(self) -> str:
+        return self.text
+
+    def __repr__(self) -> str:
+        return (f"<Transcript: {len(self.lines)} lines, {len(self.words)} words, "
+                f"{self.start:.2f}–{self.end:.2f} s>\n{self.text}")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Everything as plain Python types (JSON-serialisable)."""
+        return asdict(self)
+
+    def to_json(self, path: str | Path | None = None, indent: int = 2) -> str:
+        """The result as JSON; also written to `path` if given."""
+        s = json.dumps(self.to_dict(), indent=indent, ensure_ascii=False)
+        if path is not None:
+            Path(path).write_text(s, encoding="utf-8")
+        return s
+
+    def explain(self) -> None:
+        """Print the transcript, then every symbol with the measurement behind it."""
+        print(self.text)
+        print()
+        for line in self.lines:
+            for s in line.symbols:
+                if s.reason:
+                    flag = "(?) " if s.uncertain else ""
+                    print(f"{line.number:03d}  {s.text:<9} {flag}{s.reason}")
+
+    def _repr_html_(self) -> str:
+        rows = []
+        for line in self.lines:
+            parts = []
+            for k, s in enumerate(line.symbols):
+                style = []
+                if s.kind == "accent":
+                    style.append("font-weight:700")
+                if s.kind in ("final", "jump"):
+                    style.append("font-weight:700;color:#3b6ff5")
+                if s.kind == "pause":
+                    style.append("opacity:.7")
+                if s.uncertain:
+                    style.append("text-decoration:underline dotted #d97706 2px;text-underline-offset:4px")
+                title = ""
+                if s.reason:
+                    style.append("cursor:help")
+                    title = f' title="{html.escape(s.reason, quote=True)}"'
+                space = "" if _glued(line.symbols, k) else " "
+                parts.append(f'{space}<span style="{";".join(style)}"{title}>{html.escape(s.text)}</span>')
+            label = "S:" if line.number == 1 else ""
+            rows.append(f'<div style="white-space:pre"><span style="opacity:.55">'
+                        f'{line.number:03d}   {label:<4}</span>{"".join(parts)}</div>')
+        return ('<div style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;'
+                'font-size:14px;line-height:1.9">' + "".join(rows) + "</div>"
+                '<div style="font-size:12px;opacity:.65;margin-top:4px">Hover a symbol to see the '
+                "measurement behind it · dotted underline = uncertain, check by ear</div>")
+
+
+# ---------------------------------------------------------------- transcribe
+def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
+               start: float | None = None,
+               end: float | None = None,
+               *,
+               sample_rate: int | None = None,
+               progress: Callable[..., None] | None = None) -> Transcript:
+    """Draft a basic-level GAT 2 transcript of English speech.
+
+    Parameters
+    ----------
+    audio
+        A path to an audio file (WAV directly; other formats such as MP3 or M4A
+        through ffmpeg), a NumPy array of samples (then `sample_rate` is
+        required), or a `parselmouth.Sound`.
+    start, end
+        Optional window in seconds. Only this part of the audio is transcribed;
+        all times in the result are still seconds in the source audio. `end`
+        beyond the end of the audio is clamped.
+    sample_rate
+        Sampling rate in Hz, required when `audio` is a NumPy array.
+    progress
+        Optional callback `progress(step, frac=None, detail=None)`, called as the
+        work proceeds (steps: acoustics, load_asr, transcribe, load_aligner,
+        align, syllables).
+
+    Returns
+    -------
+    Transcript
+
+    Raises
+    ------
+    FileNotFoundError
+        The audio file doesn't exist.
+    ValueError
+        Invalid window, missing `sample_rate`, no voiced speech, or no words
+        recognised.
+    """
+    snd, base = _load(audio, sample_rate)
+    total = snd.duration
+    t0 = 0.0 if start is None else float(start)
+    t1 = total if end is None else min(float(end), total)
+    if t0 < 0:
+        raise ValueError(f"start must be 0 or more, got {t0}")
+    if t0 >= t1:
+        raise ValueError(f"start ({t0:g} s) must be before end ({t1:g} s); the audio is {total:.2f} s long")
+    if t0 > 0 or t1 < total:
+        snd = snd.extract_part(from_time=t0, to_time=t1, preserve_times=False)
+
+    words, pitch, intensity, f0_ref = engine.analyze(snd, WHISPER_MODEL, LANGUAGE, progress or engine._noop)
+    g = rules.draft(words, pitch, intensity, f0_ref)
+    return _build(g, words, f0_ref, base + t0, base + t1)
+
+
+def _load(audio, sample_rate: int | None) -> tuple[parselmouth.Sound, float]:
+    """Return a mono Sound starting at time 0, plus the offset of its time 0 in the source."""
+    if isinstance(audio, (str, Path)):
+        path = Path(audio)
+        if not path.exists():
+            raise FileNotFoundError(f"audio file not found: {path}")
+        return engine.load_sound(path), 0.0
+    if isinstance(audio, parselmouth.Sound):
+        mono = audio.convert_to_mono() if audio.n_channels > 1 else audio
+        return parselmouth.Sound(mono.values.copy(), sampling_frequency=mono.sampling_frequency), float(audio.xmin)
+    if isinstance(audio, np.ndarray):
+        if sample_rate is None:
+            raise ValueError("sample_rate is required when audio is a NumPy array")
+        x = np.asarray(audio, dtype=np.float64)
+        if x.ndim == 2:  # (samples, channels) or (channels, samples)
+            x = x.mean(axis=1) if x.shape[0] > x.shape[1] else x.mean(axis=0)
+        elif x.ndim != 1:
+            raise ValueError(f"expected a 1-D or 2-D array, got shape {x.shape}")
+        return parselmouth.Sound(x, sampling_frequency=float(sample_rate)), 0.0
+    raise TypeError(f"unsupported audio type: {type(audio).__name__}")
+
+
+def _num(x, nd: int = 3) -> float | None:
+    if x is None:
+        return None
+    x = float(x)
+    return round(x, nd) if np.isfinite(x) else None
+
+
+def _glued(symbols: list[Symbol], k: int) -> bool:
+    """Same spacing rule as rules._join: the final symbol and anything after ↑/↓ attach."""
+    return k == 0 or symbols[k].kind == "final" or symbols[k - 1].kind == "jump"
+
+
+def _build(g: dict, words, f0_ref: float, offset: float, end: float) -> Transcript:
+    def sh(t):
+        return None if t is None else round(float(t) + offset, 3)
+
+    lines = []
+    for n, ln in enumerate(g["lines"], start=1):
+        syms = [Symbol(t["text"], t["kind"], t["reason"], t["uncertain"], sh(t["t0"]), sh(t["t1"]))
+                for t in ln["tokens"]]
+        text = "".join(("" if _glued(syms, k) else " ") + s.text for k, s in enumerate(syms))
+        lines.append(Line(n, text, sh(ln["t0"]), sh(ln["t1"]), bool(ln["pause"]), syms))
+
+    winfo = [WordInfo(w.text, sh(w.start), sh(w.end), _num(w.prominence),
+                      [SyllableInfo(sh(s.start), sh(s.end), sh(s.peak), _num(s.f0_st, 2), _num(s.intensity, 2),
+                                    _num(s.prominence)) for s in w.syllables])
+             for w in words]
+    return Transcript(text=g["text"], lines=lines, words=winfo, start=round(offset, 3), end=round(end, 3),
+                      speaker_f0_hz=round(float(f0_ref), 1), thresholds=dict(rules.THRESHOLDS),
+                      weights=dict(engine.WEIGHTS))

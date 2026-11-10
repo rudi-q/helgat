@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "helgat"
+version = "0.1.0"
+description = "Draft GAT 2 transcripts of English speech from acoustic measurements (experimental)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "praat-parselmouth>=0.4.3",
+    "faster-whisper>=1.0",
+    "torch>=2.1",
+    "torchaudio>=2.1",
+    "numpy>=1.24",
+    "pyphen>=0.14",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ipykernel>=6", "ipywidgets>=8", "nbconvert>=7"]
+
+[project.scripts]
+speech2gat2 = "helgat.speech2gat2.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/helgat"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
