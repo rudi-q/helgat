@@ -40,7 +40,7 @@ print(t)
 **Experimental (0.1.0).**
 
 - Accuracy has **not yet been validated** against human GAT 2 transcripts.
-- It has been tested on synthetic speech only.
+- It has been tested on synthetic test clips and, informally, on one real recording (a TEDx talk), where the output looked good. A systematic comparison with human GAT 2 is still to come.
 - Treat the output as a draft to check by ear, not as a finished transcript.
 
 ## Install
@@ -168,7 +168,7 @@ speech2gat2 clip.wav --json clip.gat2.json
 
 ## Limitations
 
-- Accuracy unknown; tested on synthetic speech only.
+- Accuracy not yet measured: tested on synthetic clips, and informally on one real talk.
 - Prominence uses pitch height, not the shape of the pitch movement, and doesn't correct for declination or phrase-final lengthening.
 - Syllables are detected acoustically, so counts can be off ("didn't" often gets two). Capitals are placed with dictionary hyphenation, which is not the same as syllabification.
 - The speaker's pitch range comes from the analysed audio itself, which is unreliable for one- or two-word clips.

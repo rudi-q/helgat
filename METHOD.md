@@ -183,7 +183,7 @@ The engine was built in iterations, each tested on clips with a known answer:
 
 ## 9. Testing so far
 
-**All tests use synthetic speech** (Windows text-to-speech voices, some manipulated in Praat). They are smoke tests made during development, and the code was adjusted on them. They show that the engine behaves as designed; they do **not** show how accurate it is on real speech.
+**Synthetic test clips.** The development tests use synthetic speech (Windows text-to-speech voices, some manipulated in Praat), because the right answer is known in advance. They are smoke tests made during development, and the code was adjusted on them. They show that the engine behaves as designed, not how accurate it is.
 
 | Clip | Tests | Draft output |
 |---|---|---|
@@ -196,11 +196,13 @@ The engine was built in iterations, each tested on clips with a known answer:
 
 `g4`, `g5` and `t4` are bundled in `tests/data/` and checked by the regression tests (`pytest`).
 
-**Not done yet:** real recordings; comparison with human GAT 2 (per-symbol agreement, Cohen's kappa); tuning the thresholds on one half of the items and testing on the other.
+**Real speech, informal check.** The engine was also run on a real recording, the talk "How to sound smart in your TEDx Talk" (Will Stephen, TEDxNewYork). Listening along, the author judged the transcription good overall. This was an informal check, not a blind comparison, and the talk is an easy case: a professional speaker on a studio microphone with clear, deliberately exaggerated intonation. One visible error: in fast speech (60–75 s), several phrases were merged into one line.
+
+**Not done yet:** a blind comparison with a human GAT 2 transcription of real recordings (per-symbol agreement, Cohen's kappa); tuning the thresholds on one half of the items and testing on the other.
 
 ## 10. Known limitations
 
-- **Accuracy is unknown** (see [§9](#9-testing-so-far)).
+- **Accuracy hasn't been measured** against a human GAT 2 transcription yet; so far there is only an informal check on real speech (see [§9](#9-testing-so-far)).
 - Prominence uses F0 **height**, not the shape of the pitch movement. There is no correction for declination (pitch drifting down over a phrase favours early words) or for phrase-final lengthening (favours last words).
 - Syllables are acoustic (intensity peaks), so the count can be wrong; "didn't" often gets two.
 - CAPS placement relies on dictionary hyphenation, which isn't the same as syllabification.
@@ -266,7 +268,7 @@ Voiced intensity peaks separated by dips of at least 2 dB, inside each aligned w
 By the F0 change over the final syllable (≥ 1.5 st counts as movement; ≥ 3 st plus an end in the top 40 % of the range is "rising high") and by where the pitch ends in the speaker's range. The range currently comes from the clip itself, which is unreliable for short clips; the fix is a reference recording per speaker.
 
 **"How accurate is it?"**
-I don't know yet. It behaves as designed on synthetic clips, but those don't measure accuracy. I'll compare it with my own GAT 2 transcription of every item, symbol by symbol, with Cohen's kappa.
+It hasn't been measured yet. It behaves as designed on synthetic test clips, and on a real TEDx talk the output looked good while I listened along, but that was an informal check. I'll compare it with my own GAT 2 transcription of every item, symbol by symbol, with Cohen's kappa.
 
 **"What about pitch-tracking errors?"**
 Praat's autocorrelation method with a 60–500 Hz range, then a median filter against octave jumps and removal of short creaky fragments at the edges of voicing. A speaker-adapted floor and ceiling would be better.
