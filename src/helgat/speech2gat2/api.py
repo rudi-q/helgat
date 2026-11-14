@@ -79,7 +79,7 @@ class Transcript:
     words: list[WordInfo]
     start: float  # analysed window in the source audio
     end: float
-    speaker_f0_hz: float  # the speaker's median F0 in the window
+    speaker_f0_hz: float  # the speaker's median F0 over the whole recording
     thresholds: dict[str, float]
     weights: dict[str, float]
 
@@ -158,7 +158,9 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
     start, end
         Optional window in seconds. Only this part of the audio is transcribed;
         all times in the result are still seconds in the source audio. `end`
-        beyond the end of the audio is clamped.
+        beyond the end of the audio is clamped. The speaker's median pitch and
+        pitch range are still measured on the whole recording, so "high" and
+        "low" mean the same in every window.
     sample_rate
         Sampling rate in Hz, required when `audio` is a NumPy array.
     progress
@@ -186,11 +188,20 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
         raise ValueError(f"start must be 0 or more, got {t0}")
     if t0 >= t1:
         raise ValueError(f"start ({t0:g} s) must be before end ({t1:g} s); the audio is {total:.2f} s long")
+    f0_whole = speaker_range = None
     if t0 > 0 or t1 < total:
+        # judge pitch height against the speaker's range in the WHOLE recording, not just the window
+        whole = snd.to_pitch_ac(time_step=0.01, pitch_floor=60, pitch_ceiling=500)
+        hz = whole.selected_array["frequency"]
+        if (hz > 0).any():
+            f0_whole = float(np.median(hz[hz > 0]))
+            ref = rules.Track(whole, f0_whole)
+            speaker_range = (float(ref.lo), float(ref.hi))
         snd = snd.extract_part(from_time=t0, to_time=t1, preserve_times=False)
 
-    words, pitch, intensity, f0_ref = engine.analyze(snd, WHISPER_MODEL, LANGUAGE, progress or engine._noop)
-    g = rules.draft(words, pitch, intensity, f0_ref)
+    words, pitch, intensity, f0_ref = engine.analyze(snd, WHISPER_MODEL, LANGUAGE, progress or engine._noop,
+                                                     f0_ref=f0_whole)
+    g = rules.draft(words, pitch, intensity, f0_ref, speaker_range)
     return _build(g, words, f0_ref, base + t0, base + t1)
 
 

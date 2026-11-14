@@ -255,9 +255,11 @@ def load_sound(path: Path) -> parselmouth.Sound:
 
 
 def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "en",
-            progress=_noop, meta: dict | None = None):
+            progress=_noop, meta: dict | None = None, f0_ref: float | None = None):
     """Run the full pipeline. Returns (words, pitch, intensity, f0_ref).
     If given, meta receives {"language": <code>} (useful when lang is None = auto).
+    f0_ref: the speaker's median F0 in Hz, if it was measured on more speech than `snd`
+    (e.g. the whole recording when `snd` is a window); by default the median of `snd`.
 
     progress(step, frac=None, detail=None) is called as work proceeds; step is one of
     load_asr, transcribe, load_aligner, align, acoustics, syllables.
@@ -269,7 +271,8 @@ def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "
     f0 = pitch.selected_array["frequency"]
     if not (f0 > 0).any():
         raise ValueError("No voiced speech found.")
-    f0_ref = float(np.median(f0[f0 > 0]))
+    if f0_ref is None:
+        f0_ref = float(np.median(f0[f0 > 0]))
 
     words = recognize_words(snd, model, lang, progress, meta)
     if not words:

@@ -8,11 +8,13 @@ transcript.
 What it marks
   - intonation phrases      one line each; boundaries from pauses, final
                             lengthening, pitch reset and (weakly) ASR punctuation
-  - focus accent            CAPS on the most prominent syllable of each phrase
+  - focus accent            the word with the most prominent syllable of each phrase;
+                            CAPS on its dictionary-stressed syllable (CMUdict)
   - final pitch movement    ? , - ; .  from the pitch movement over the final
                             syllable and where it ends in the speaker's range
   - pauses                  (.) (-) (--) (---) (1.4)  from measured silences
-  - pitch jumps             ↑ ↓  (strictly a fine-transcript symbol)
+  - pitch jumps             ↑ ↓  into the accented word only (strictly a
+                            fine-transcript symbol)
 
 What it does not mark (yet): secondary accents, lengthening (:), loudness and
 tempo (<<f>>, <<all>> ...), breathing, laughter, overlap. Whisper also drops
@@ -50,7 +52,7 @@ PUNCT = re.compile(r"[.,;:!?\"“”„»«()…]+")
 class Track:
     """Cleaned F0 track in semitones re. the speaker median (NaN = unvoiced)."""
 
-    def __init__(self, pitch, f0_ref: float):
+    def __init__(self, pitch, f0_ref: float, speaker_range: tuple[float, float] | None = None):
         self.t = pitch.xs()
         hz = pitch.selected_array["frequency"].astype(float)
         st = np.where(hz > 0, 12 * np.log2(np.maximum(hz, 1e-9) / f0_ref), np.nan)
@@ -90,6 +92,8 @@ class Track:
         if self.hi - self.lo < 2:  # avoid dividing by a tiny range on monotone clips
             mid = (self.hi + self.lo) / 2
             self.lo, self.hi = mid - 1, mid + 1
+        if speaker_range is not None:  # measured on more speech than this clip (same f0_ref)
+            self.lo, self.hi = speaker_range
 
     def window(self, a: float, b: float) -> np.ndarray:
         sel = (self.t >= a) & (self.t <= b) & ~np.isnan(self.st)
@@ -140,6 +144,78 @@ def ortho_syllables(word: str, n_acoustic: int) -> tuple[list[str], bool]:
     return (hyph if len(hyph) > 1 else _vowel_groups(word)), False
 
 
+_CMU: dict | None = None
+
+
+def lexical_stress(word: str) -> tuple[int, int] | None:
+    """(number of syllables, index of the primary-stressed one) from the CMU Pronouncing
+    Dictionary (first pronunciation listed), or None if the word isn't in it."""
+    global _CMU
+    if _CMU is None:
+        try:
+            import cmudict
+
+            _CMU = cmudict.dict()
+        except Exception:
+            _CMU = {}
+    prons = _CMU.get(word.replace("\u2019", "'"))
+    if not prons:
+        return None
+    vowels = [p for p in prons[0] if p[-1].isdigit()]  # vowels carry a stress digit
+    if not vowels:
+        return None
+    for mark in ("1", "2"):
+        for k, p in enumerate(vowels):
+            if p.endswith(mark):
+                return len(vowels), k
+    return len(vowels), 0
+
+
+def split_written(word: str, n: int) -> tuple[list[str], bool]:
+    """Split a written word into n syllables. Returns (parts, exact); exact is False when no
+    splitter produced exactly n parts."""
+    if n <= 1 or len(word) <= 2:
+        return [word], n <= 1
+    cands = []
+    try:
+        import pyphen
+
+        for left, right in ((1, 2), (1, 1), (2, 2)):
+            key = f"en{left}{right}"
+            if key not in _PYPHEN:
+                _PYPHEN[key] = pyphen.Pyphen(lang="en_US", left=left, right=right)
+            cands.append(_PYPHEN[key].inserted(word).split("-"))
+    except Exception:
+        pass
+    cands.append(_vowel_groups(word))
+    for cand in cands:
+        if len(cand) == n:
+            return cand, True
+    return max(cands, key=len), False
+
+
+def spell_accent(word: str, n_acoustic: int, k_acoustic: int, rel: float) -> tuple[str, bool]:
+    """Write `word` with its accented syllable in capitals. Returns (text, exact).
+
+    English focus accents fall on the word's lexically stressed syllable, so the syllable is
+    taken from the pronunciation dictionary when the word is in it. Otherwise it falls back
+    to the acoustic syllable (index k_acoustic of n_acoustic, at relative position `rel` in
+    the word). exact is False when the written split is a guess.
+    """
+    lex = lexical_stress(word)
+    if lex is not None:
+        n, k = lex
+        parts, exact = split_written(word, n)
+        if not exact and len(parts) > 1:
+            k = min(round(k * (len(parts) - 1) / max(n - 1, 1)), len(parts) - 1)
+        elif not exact:
+            k = 0
+    else:
+        parts, exact = ortho_syllables(word, n_acoustic)
+        k = k_acoustic if exact else min(int(len(parts) * rel), len(parts) - 1)
+    return "".join(p.upper() if q == k else p for q, p in enumerate(parts)), exact
+
+
 # ---------------------------------------------------------------- data out
 @dataclass
 class Token:
@@ -172,10 +248,11 @@ def _pause_symbol(d: float) -> str:
 
 
 # ---------------------------------------------------------------- main
-def draft(words, pitch, intensity, f0_ref: float) -> dict:
-    """English only."""
+def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, float] | None = None) -> dict:
+    """English only. speaker_range = (low, high) in semitones re. f0_ref, when the speaker's
+    pitch range was measured on more speech than this clip (e.g. the whole recording)."""
     T = THRESHOLDS
-    track = Track(pitch, f0_ref)
+    track = Track(pitch, f0_ref, speaker_range)
     n = len(words)
 
     # -- 1. silences from intensity (independent of the aligned word edges)
@@ -244,14 +321,15 @@ def draft(words, pitch, intensity, f0_ref: float) -> dict:
                       if len(ranked) > 1 else 9.0)  # NaN = can't tell = uncertain
             acc = (top[0], top[1], margin)
 
-        # pitch jumps between neighbouring syllables
+        # pitch jump into the focus-accented word (jumps elsewhere are not marked:
+        # in lively speech they are too frequent to count as striking)
         jumps: dict[int, tuple[str, float]] = {}  # word index -> (symbol, size)
         prev = None
         for i, j, s in syls:
             seg = track.window(s.start, s.end)
             if len(seg) >= 3:
                 val = float(np.median(seg))
-                if prev is not None and abs(val - prev) >= T["jump"] and j == 0:
+                if prev is not None and abs(val - prev) >= T["jump"] and j == 0 and acc and i == acc[0]:
                     jumps[i] = ("↑" if val > prev else "↓", val - prev)
                 prev = val
 
@@ -260,14 +338,12 @@ def draft(words, pitch, intensity, f0_ref: float) -> dict:
             text = PUNCT.sub("", w.text).lower()
             if i in jumps:
                 sym, size = jumps[i]
-                line.tokens.append(Token(sym, "jump", f"pitch jump {size:+.1f} st from the previous syllable "
+                line.tokens.append(Token(sym, "jump", f"pitch jump {size:+.1f} st into the accented word "
                                                       "(fine-transcript symbol)", abs(size) < T["jump"] + 2,
                                          w.start, w.end))
             if acc and acc[0] == i:
-                parts, exact = ortho_syllables(text, len(w.syllables))
-                k = acc[1] if exact else min(int(len(parts) * (w.syllables[acc[1]].peak - w.start)
-                                                  / max(w.end - w.start, 1e-6)), len(parts) - 1)
-                shown = "".join(pt.upper() if q == k else pt for q, pt in enumerate(parts))
+                rel = (w.syllables[acc[1]].peak - w.start) / max(w.end - w.start, 1e-6)
+                shown, exact = spell_accent(text, len(w.syllables), acc[1], rel)
                 s = w.syllables[acc[1]]
                 why = (f"focus accent: most prominent syllable in this phrase (z = {s.prominence:+.2f}, "
                        f"F0 max {s.f0_st:+.1f} st, {s.intensity:.0f} dB, {s.duration * 1000:.0f} ms)")

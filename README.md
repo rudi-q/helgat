@@ -37,7 +37,7 @@ print(t)
 
 ## Status
 
-**Experimental (0.1.0).**
+**Experimental (0.2.0).**
 
 - Accuracy has **not yet been validated** against human GAT 2 transcripts.
 - It has been tested on synthetic test clips and, informally, on one real recording (a TEDx talk), where the output looked good. A systematic comparison with human GAT 2 is still to come.
@@ -135,14 +135,14 @@ Constants: `speech2gat2.THRESHOLDS` (all decision thresholds), `speech2gat2.WEIG
 | Symbol | Meaning | Decided from |
 |---|---|---|
 | new line | Intonation phrase boundary | A pause of at least 0.2 s, or a combination of a short pause, final lengthening, a pitch reset and (weakly) punctuation from speech recognition |
-| `akZENT` | Focus accent | The most prominent syllable of each phrase |
+| `akZENT` | Focus accent | The word with the most prominent syllable of each phrase; capitals on its dictionary-stressed syllable (CMU Pronouncing Dictionary) |
 | `?` | Final pitch rising high | A rise of at least 3 semitones ending in the top 40 % of the speaker's range |
 | `,` | Rising to mid | A rise of at least 1.5 semitones |
 | `-` | Level | A change smaller than 1.5 semitones |
 | `;` | Falling to mid | A fall of at least 1.5 semitones ending above 30 % of the range |
 | `.` | Falling low | A fall of at least 1.5 semitones ending at or below 30 % of the range |
 | `(.)` `(-)` `(--)` `(---)` `(1.4)` | Pauses | Measured silence: under 0.2 s, 0.2–0.5 s, 0.5–0.8 s, 0.8–1.0 s, over 1.0 s (written as measured) |
-| `↑` `↓` | Pitch jump (a fine-transcript symbol) | A step of at least 6 semitones into a word |
+| `↑` `↓` | Pitch jump (a fine-transcript symbol) | A step of at least 6 semitones into the accented word |
 
 **Not marked:** secondary accents, lengthening `:`, loudness and tempo (`<<f>>`, `<<all>>` …), register, voice quality, breathing, laughter, overlap and latching.
 
@@ -170,8 +170,8 @@ speech2gat2 clip.wav --json clip.gat2.json
 
 - Accuracy not yet measured: tested on synthetic clips, and informally on one real talk.
 - Prominence uses pitch height, not the shape of the pitch movement, and doesn't correct for declination or phrase-final lengthening.
-- Syllables are detected acoustically, so counts can be off ("didn't" often gets two). Capitals are placed with dictionary hyphenation, which is not the same as syllabification.
-- The speaker's pitch range comes from the analysed audio itself, which is unreliable for one- or two-word clips.
+- Syllables are detected acoustically, so counts can be off ("didn't" often gets two). Capitals go on the dictionary-stressed syllable, so a deliberately shifted stress is not shown.
+- The speaker's pitch range comes from the audio you pass in (the whole file, also when you use `start`/`end`). For a standalone one- or two-word clip it is unreliable; keep a speaker's items in one file and use windows.
 - The pitch floor and ceiling are fixed at 60–500 Hz rather than adapted to the speaker.
 - Single speaker, English only. Whisper drops fillers, hesitations and repairs that GAT 2 would keep.
 
@@ -182,11 +182,11 @@ There is no `LICENSE` file yet: this is a local package. Settle the licence befo
 - **Parselmouth** is GPL-3.0, so a published version would most likely need to be GPL-3.0 as well.
 - The **MMS forced-alignment model** is CC BY-NC 4.0: **non-commercial use only**.
 - **Whisper** (the model) and **faster-whisper** are MIT.
-- **PyTorch / torchaudio** are BSD-style; **pyphen** is GPL 2+/LGPL 2.1+/MPL 1.1.
+- **PyTorch / torchaudio** are BSD-style; **pyphen** is GPL 2+/LGPL 2.1+/MPL 1.1; the **CMU Pronouncing Dictionary** (`cmudict`) is BSD-style.
 
 ## Tested with
 
-Python 3.12.3 on Windows 11 · praat-parselmouth 0.4.7 · faster-whisper 1.2.1 · torch 2.15.0+cpu · torchaudio 2.11.1+cpu · numpy 2.5.4 · pyphen 0.18.1 · ffmpeg (2025 build).
+Python 3.12.3 on Windows 11 · praat-parselmouth 0.4.7 · faster-whisper 1.2.1 · torch 2.15.0+cpu · torchaudio 2.11.1+cpu · numpy 2.5.4 · pyphen 0.18.1 · cmudict 1.1.3 · ffmpeg (2025 build).
 
 ## Development
 

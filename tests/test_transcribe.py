@@ -80,3 +80,36 @@ def test_numpy_needs_sample_rate():
 def test_missing_file():
     with pytest.raises(FileNotFoundError):
         speech2gat2.transcribe(DATA / "does_not_exist.wav")
+
+
+# ---------------------------------------------------------------- 0.2.0
+@pytest.mark.parametrize("word,expected", [
+    ("scientist", "SCIentist"), ("inspiring", "inSPIRing"), ("tonight", "toNIGHT"),
+    ("okay", "oKAY"), ("minority", "miNORity"), ("didn't", "DIDn't"), ("your", "YOUR"),
+])
+def test_caps_follow_dictionary_stress(word, expected):
+    from helgat.speech2gat2 import rules
+
+    # the acoustic guess (syllable 0 of 2) is ignored when the word is in the dictionary
+    assert rules.spell_accent(word, 2, 0, 0.3) == (expected, True)
+
+
+def test_unknown_word_falls_back_to_acoustic_syllable():
+    from helgat.speech2gat2 import rules
+
+    assert rules.lexical_stress("zzgrmpf") is None
+    text, _ = rules.spell_accent("zzgrmpf", 1, 0, 0.5)
+    assert text == "ZZGRMPF"
+
+
+def test_pitch_jumps_only_on_the_accented_word(dialogue):
+    for t in (dialogue, speech2gat2.transcribe(STRESS)):
+        for line in t.lines:
+            for k, s in enumerate(line.symbols):
+                if s.kind == "jump":
+                    assert line.symbols[k + 1].kind == "accent"
+
+
+def test_window_uses_whole_recording_pitch_reference(dialogue):
+    t = speech2gat2.transcribe(DIALOGUE, start=3.2, end=5.0)
+    assert t.speaker_f0_hz == dialogue.speaker_f0_hz

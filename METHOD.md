@@ -1,6 +1,6 @@
 # Automatic GAT 2 transcription: method
 
-Technical description of the automatic GAT 2 engine in this package (`src/helgat/speech2gat2/engine.py` and `rules.py`), written so it can be cited from, defended, and reproduced. Every number below was copied from the code and checked against it on 2026-11-10. **If the code changes, update this file in the same commit.**
+Technical description of the automatic GAT 2 engine in this package (`src/helgat/speech2gat2/engine.py` and `rules.py`), written so it can be cited from, defended, and reproduced. Every number below was copied from the code and checked against it on 2026-11-14 (helgat 0.2.0). **If the code changes, update this file in the same commit.**
 
 ## Contents
 
@@ -63,7 +63,7 @@ Non-WAV input is converted with ffmpeg to 16 kHz mono WAV. WAV files are read di
 ### 4.2 Acoustic analysis (Praat via Parselmouth)
 
 - **F0:** Praat's autocorrelation method (`To Pitch (ac)`; Boersma, 1993), time step 10 ms, floor 60 Hz, ceiling 500 Hz, all other settings at Praat defaults.
-- **Reference F0:** the median of all voiced frames in the clip (Hz). Pitch values are expressed in semitones relative to it: st = 12 · log2(f / f_ref).
+- **Reference F0:** the median of all voiced frames (Hz). When only a window of a recording is transcribed (`start`/`end`), it is measured on the whole recording. Pitch values are expressed in semitones relative to it: st = 12 · log2(f / f_ref).
 - **Intensity:** Praat `To Intensity`, minimum pitch 100 Hz, time step 5 ms. Values below (maximum − 50 dB) are raised to that floor, so digital silence doesn't produce extreme values.
 
 ### 4.3 Words
@@ -110,7 +110,7 @@ The GAT 2 rules use a cleaned copy of the F0 track ([§4.7](#47-per-syllable-fea
 
 1. **Spikes and octave errors:** frames more than 4 st away from the median of the surrounding 7 frames are dropped. Only voiced frames count towards that median.
 2. **Creak and tracking errors at the edges of voicing:** within each voiced stretch, one-frame jumps of more than 3 st count as breaks. A fragment of at most 70 ms between such a break and the start or end of the stretch is dropped. Real pitch moves continuously; a short fragment after an abrupt break is not a pitch movement.
-3. **Speaker range:** the 5th to 95th percentile of the cleaned F0 in the clip (widened to at least 2 st). The **height** of a value is its position in that range, from 0 (bottom) to 1 (top).
+3. **Speaker range:** the 5th to 95th percentile of the cleaned F0 (widened to at least 2 st). When only a window is transcribed, the range comes from the whole recording, so "high" and "low" mean the same in every window. The **height** of a value is its position in that range, from 0 (bottom) to 1 (top).
 
 ## 5. From measurements to GAT 2 symbols
 
@@ -119,14 +119,14 @@ All thresholds are in the `THRESHOLDS` dictionary in `rules.py` (also available 
 | Symbol | Rule | Flagged uncertain when |
 |---|---|---|
 | **New line** (intonation phrase boundary after a word) | A pause ≥ 0.20 s. Without such a pause: a cue score ≥ 1.2, adding up short pause (0.13–0.20 s) +1.0; final syllable ≥ 1.4 × the clip's median syllable duration +0.7; pitch reset ≥ 3 st (mean of the first 3 voiced frames of the next word minus the last 3 of this word, each within 0.15 s of the boundary) +0.7; ASR punctuation after the word +0.5 | The pause is < 0.30 s, or the cue score is < 1.7 |
-| `akZENT` focus accent | The most prominent syllable in each phrase (one per phrase). CAPS go on the matching written syllable: `pyphen` en_US hyphenation, or else a vowel-group split, whichever matches the acoustic syllable count; if neither does, the syllable at the matching relative position | Its lead over the next syllable is < 0.30 z, or the written split is a guess |
+| `akZENT` focus accent | The word containing the most prominent syllable of the phrase (one per phrase). CAPS go on that word's **lexically stressed syllable**, looked up in the CMU Pronouncing Dictionary (first pronunciation listed; primary stress). The written word is split into that many syllables with `pyphen` en_US hyphenation or a vowel-group split. Words not in the dictionary fall back to the acoustically most prominent syllable | Its lead over the next syllable is < 0.30 z, or no written split has the right number of syllables |
 | `?` rising high | Final rise ≥ 3 st **and** the end is at ≥ 60 % of the speaker's range | Close to a threshold (below) |
 | `,` rising to mid | Rise ≥ 1.5 st (and not `?`) | Close to a threshold |
 | `-` level | Change between −1.5 and +1.5 st | Close to a threshold |
 | `;` falling to mid | Fall ≥ 1.5 st, end above 30 % of the range | Close to a threshold |
 | `.` falling low | Fall ≥ 1.5 st, end at or below 30 % of the range | Close to a threshold |
 | `(.)` `(-)` `(--)` `(---)` `(1.4)` | Measured pause: < 0.2 s · 0.2–0.5 s · 0.5–0.8 s · 0.8–1.0 s · > 1.0 s written as measured | Micropause (< 0.2 s) |
-| `↑` / `↓` before a word | The median F0 of the word's first syllable differs by ≥ 6 st from the previous syllable's (syllables with ≥ 3 voiced frames, within the phrase) | The step is < 8 st |
+| `↑` / `↓` before the accented word | Only the focus-accented word can carry one: the median F0 of its first syllable differs by ≥ 6 st from the previous syllable's (syllables with ≥ 3 voiced frames, within the phrase) | The step is < 8 st |
 
 **Final pitch, in detail.** It is measured over the phrase's final syllable, from the start of the last syllable to the end of the word. If that gives fewer than 6 voiced frames, it starts at the second-to-last syllable instead. With n cleaned voiced frames and k = max(2, n / 5): *start* = median of the first k frames, *end* = median of the last k, *change* = end − start (st), *height* = position of the end in the speaker's range. With fewer than 4 frames, `-` is written as a placeholder and flagged.
 
@@ -180,6 +180,11 @@ The engine was built in iterations, each tested on clips with a known answer:
 5. **Problem:** text-to-speech doesn't produce a question rise on a single word. A first attempt, multiplying F0 upwards, cancelled out the original fall and produced a flat contour; the engine correctly called it level (`-`). **Fix:** replace the contour outright (100 → 112 → 95 → 155 Hz, a final rise of ≈ 8.5 st), which gives `oKAY?`.
 6. **Uncertainty rules refined:** only thresholds that could actually flip a decision count, and missing values are handled safely.
 7. **Scope set to English only.**
+8. **Version 0.2.0, after a first look at real speech** (a TEDx talk):
+   - **Problem:** capitals on the wrong syllable (`sciENtist`, `inspirING`), because the syllable was guessed from the audio. **Fix:** take the stressed syllable from the CMU Pronouncing Dictionary (`SCIentist`, `inSPIRing`).
+   - **Problem:** far too many pitch-jump arrows in lively speech (five in one line). **Fix:** mark a jump only into the focus-accented word.
+   - **Problem:** with `start`/`end`, pitch height was judged against the window alone. **Fix:** measure the speaker's median and range on the whole recording.
+   - **One engine:** the web app now imports the engine from the helgat package instead of keeping its own copy.
 
 ## 9. Testing so far
 
@@ -187,9 +192,9 @@ The engine was built in iterations, each tested on clips with a known answer:
 
 | Clip | Tests | Draft output |
 |---|---|---|
-| `t1`–`t5`: one word boosted in pitch, loudness and length | Accent placement | `I didn't take your car.` · `i ↑DIDn't ↓take your car.` · `i didn't TAKE ↓your car.` · `i didn't take YOUR car.` · `i didn't take your ↑CAR;` → accent on the boosted word in 5 of 5 |
+| `t1`–`t5`: one word boosted in pitch, loudness and length | Accent placement | `I didn't take your car.` · `i ↑DIDn't take your car.` · `i didn't TAKE your car.` · `i didn't take YOUR car.` · `i didn't take your ↑CAR;` → accent on the boosted word in 5 of 5 |
 | `t0`: neutral | No designed accent | `i DIDn't take your car.` (accent flagged uncertain) |
-| `g2`: "Okay." | Falling final | `Okay.` |
+| `g2`: "Okay." | Falling final | `oKAY.` |
 | `g5`: "Okay" with a constructed final rise | Rising final | `oKAY?` |
 | `g3`: "Old men, and women." | Two phrases with a pause | `OLD men-` / `(---)` / `and WOMen.` |
 | `g4`: dialogue with pauses | Phrases, pauses, question rise | See the example in [§6](#6-output-format) |
@@ -205,8 +210,8 @@ The engine was built in iterations, each tested on clips with a known answer:
 - **Accuracy hasn't been measured** against a human GAT 2 transcription yet; so far there is only an informal check on real speech (see [§9](#9-testing-so-far)).
 - Prominence uses F0 **height**, not the shape of the pitch movement. There is no correction for declination (pitch drifting down over a phrase favours early words) or for phrase-final lengthening (favours last words).
 - Syllables are acoustic (intensity peaks), so the count can be wrong; "didn't" often gets two.
-- CAPS placement relies on dictionary hyphenation, which isn't the same as syllabification.
-- The speaker's range comes from the clip itself. That's unreliable for one- or two-word clips, which is exactly what minimal pairs are. Fix: a reference recording per speaker.
+- Which **word** carries the accent is decided acoustically; which **syllable** gets the capitals comes from the dictionary. A deliberately shifted stress ("I said EXport, not IMport") would therefore be written on the dictionary syllable. Splitting the written word still relies on hyphenation, which isn't the same as syllabification.
+- The speaker's range comes from the audio the engine is given (the whole recording, when a window of it is transcribed). For a standalone one- or two-word clip, which is what a minimal-pair item is, that's unreliable. Fix: record each speaker's items in one file and transcribe them as windows, or add a reference recording per speaker.
 - The pitch floor and ceiling are fixed at 60–500 Hz instead of being adapted to the speaker.
 - One focus accent per phrase; no secondary accents.
 - **Not marked:** lengthening `:`, loudness and tempo (`<<f>>`, `<<all>>` …), register, voice quality, breathing, laughter, overlap, latching.
@@ -296,6 +301,7 @@ Words come from Whisper (`base.en`); the aligner re-times them.
 - Boersma, P. (1993). Accurate short-term analysis of the fundamental frequency and the harmonics-to-noise ratio of a sampled sound. *Proceedings of the Institute of Phonetic Sciences, University of Amsterdam, 17*, 97–110.
 - Boersma, P., & Weenink, D. *Praat: doing phonetics by computer* [Computer software]. https://www.praat.org
 - Couper-Kuhlen, E., & Barth-Weingarten, D. (2011). A system for transcribing talk-in-interaction: GAT 2. *Gesprächsforschung, 12*, 1–51.
+- Carnegie Mellon University. *The CMU Pronouncing Dictionary* (version 0.7b) [Data set]. http://www.speech.cs.cmu.edu/cgi-bin/cmudict
 - de Jong, N. H., & Wempe, T. (2009). Praat script to detect syllable nuclei and measure speech rate automatically. *Behavior Research Methods, 41*(2), 385–390.
 - Jadoul, Y., Thompson, B., & de Boer, B. (2018). Introducing Parselmouth: A Python interface to Praat. *Journal of Phonetics, 71*, 1–15.
 - Pratap, V., et al. (2024). Scaling speech technology to 1,000+ languages. *Journal of Machine Learning Research, 25*.
@@ -304,6 +310,6 @@ Words come from Whisper (`base.en`); the aligner re-times them.
 - Selting, M., et al. (2009). Gesprächsanalytisches Transkriptionssystem 2 (GAT 2). *Gesprächsforschung, 10*, 353–402.
 - Suni, A., Šimko, J., Aalto, D., & Vainio, M. (2017). Hierarchical representation and estimation of prosody using continuous wavelet transform. *Computer Speech & Language, 45*, 123–136.
 
-Software: faster-whisper (SYSTRAN), torchaudio `MMS_FA`, Parselmouth, `pyphen`, ffmpeg. Tested versions are listed in `README.md`.
+Software: faster-whisper (SYSTRAN), torchaudio `MMS_FA`, Parselmouth, `pyphen`, `cmudict`, ffmpeg. Tested versions are listed in `README.md`.
 
 *Check every reference against the original before it goes into the thesis. The Suni et al. (2017) entry was verified on 2026-11-10; the others are from memory.*
