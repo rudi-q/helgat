@@ -32,6 +32,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import contour
+
 THRESHOLDS = {
     "min_silence": 0.13,     # s; shorter silences are treated as stop closures
     # boundary settings tuned on 6 Santa Barbara Corpus recordings (held-out check: 5 others)
@@ -48,7 +50,8 @@ THRESHOLDS = {
     "level": 1.5,            # st; final movement smaller than this = level (-)
     "rise_high": 3.5,        # st; rise at least this big ...
     "high_end": 0.40,        # ... ending above this share of the range = ?
-    "low_end": 0.20,         # fall ending below this share of the range = .
+    "low_end": 0.10,         # a fall ending at or below this share of the range is always . (falling low)
+    "final_confidence": 0.55,  # final-pitch classifier probability below this = uncertain
     "jump": 6.0,             # st; step between neighbouring syllables = ↑ / ↓
     "accent_margin": 0.30,   # z; top syllable must beat the runner-up by this
 }
@@ -234,6 +237,30 @@ def final_segment(track: "Track", phrase_start: float, phrase_end: float, window
     return st[keep], float(t[keep][0])
 
 
+def final_symbol(d: float, h: float, track, intensity, words, t0: float, t1: float) -> tuple[str, str, float]:
+    """GAT 2 final symbol for a phrase ending. Returns (symbol, how it was decided, confidence).
+
+    Pitch decides the clear cases: a clear high rise (>= rise_high st, ending at >= high_end of the
+    speaker's range) is '?', and a fall ending at the bottom (<= low_end of the range) is '.'.
+    Otherwise the contour classifier (contour.py) decides final / continuing / appeal from pitch,
+    timing and loudness, and the symbol follows both the class and the measured direction, so it
+    keeps its GAT 2 meaning: a 'final' fall that doesn't reach the bottom is ';', an 'appeal' that
+    doesn't fall is '?', and anything that neither rises nor falls by `level` st is '-'.
+    """
+    T = THRESHOLDS
+    rising, falling = d >= T["level"], d <= -T["level"]
+    if d >= T["rise_high"] and h >= T["high_end"]:
+        return "?", "clear high rise", 1.0
+    if falling and h <= T["low_end"]:
+        return ".", "clear fall to the bottom of the range", 1.0
+    cls, p = contour.classify(contour.features(track, intensity, words, t0, t1, final_movement))
+    if cls == "appeal" and not falling:
+        sym = "?"
+    else:
+        sym = "," if rising else ";" if falling else "-"
+    return sym, f"classified as {cls}", p
+
+
 def final_movement(seg: np.ndarray, edge: int = 3) -> tuple[float, float]:
     """(change in st, end value) of the final pitch movement.
 
@@ -403,30 +430,13 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
         if len(seg) >= 4:
             d, b = final_movement(seg)
             h = track.height(b)
-            if d >= T["rise_high"] and h >= T["high_end"]:
-                sym = "?"
-            elif d >= T["level"]:
-                sym = ","
-            elif d > -T["level"]:
-                sym = "-"
-            elif h > T["low_end"]:
-                sym = ";"
-            else:
-                sym = "."
+            sym, how, p = final_symbol(d, h, track, intensity, words, words[ids[0]].start, last_w.end)
             names = {"?": "rising high", ",": "rising to mid", "-": "level", ";": "falling to mid",
                      ".": "falling low"}
-            # only the thresholds that could flip THIS decision count as "near"
-            near = abs(abs(d) - T["level"]) < 0.7  # level vs. rise/fall
-            if d >= T["level"]:  # ? vs ,
-                near |= (abs(d - T["rise_high"]) < 0.7 and h >= T["high_end"] - 0.08) or \
-                        (d >= T["rise_high"] and abs(h - T["high_end"]) < 0.08)
-            elif d <= -T["level"]:  # ; vs .
-                near |= abs(h - T["low_end"]) < 0.08
             few = len(seg) < 6
             why = (f"final pitch {names[sym]}: {'rose' if d > 0 else 'fell'} {abs(d):.1f} st towards the end "
-                   f"of the phrase, ending at {round(h * 100)}% of the speaker's range")
-            unsure = (["close to a category threshold"] if near else []) + \
-                     ([f"only {len(seg)} pitch frames"] if few else [])
+                   f"of the phrase, ending at {round(h * 100)}% of the speaker's range ({how})")
+            unsure = ([f"classifier only {p:.0%} sure"] if p < T["final_confidence"] else []) +                      ([f"only {len(seg)} pitch frames"] if few else [])
             if unsure:
                 why += "; uncertain: " + ", ".join(unsure)
             line.tokens.append(Token(sym, "final", why, bool(unsure), t_from, last_w.end))
