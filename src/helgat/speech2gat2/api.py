@@ -146,7 +146,8 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
                end: float | None = None,
                *,
                sample_rate: int | None = None,
-               progress: Callable[..., None] | None = None) -> Transcript:
+               progress: Callable[..., None] | None = None,
+               cpu_threads: int | None = None) -> Transcript:
     """Draft a basic-level GAT 2 transcript of English speech.
 
     Parameters
@@ -167,6 +168,8 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
         Optional callback `progress(step, frac=None, detail=None)`, called as the
         work proceeds (steps: acoustics, load_asr, transcribe, load_aligner,
         align, syllables).
+    cpu_threads
+        CPU threads for speech recognition. Default: half the logical cores, between 4 and 8.
 
     Returns
     -------
@@ -200,7 +203,7 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
         snd = snd.extract_part(from_time=t0, to_time=t1, preserve_times=False)
 
     words, pitch, intensity, f0_ref = engine.analyze(snd, WHISPER_MODEL, LANGUAGE, progress or engine._noop,
-                                                     f0_ref=f0_whole)
+                                                     f0_ref=f0_whole, cpu_threads=cpu_threads)
     g = rules.draft(words, pitch, intensity, f0_ref, speaker_range)
     return _build(g, words, f0_ref, base + t0, base + t1)
 

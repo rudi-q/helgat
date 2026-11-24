@@ -1,6 +1,6 @@
 # Automatic GAT 2 transcription: method
 
-Technical description of the automatic GAT 2 engine in this package (`src/helgat/speech2gat2/engine.py` and `rules.py`), written so it can be cited from, defended, and reproduced. Every number below was copied from the code and checked against it on 2026-11-14 (helgat 0.2.0). **If the code changes, update this file in the same commit.**
+Technical description of the automatic GAT 2 engine in this package (`src/helgat/speech2gat2/engine.py` and `rules.py`), written so it can be cited from, defended, and reproduced. Every number below was copied from the code and checked against it on 2026-11-24 (helgat 0.3.0). **If the code changes, update this file in the same commit.**
 
 ## Contents
 
@@ -36,7 +36,7 @@ The engine is a **rule-based (knowledge-based) acoustic-phonetic pipeline** that
 | Learning | Unsupervised: no labelled training data, nothing trained on GAT 2 or ToBI |
 | Determinism | Same audio and same model versions give the same output |
 | Normalization | Prominence: z-scores within the utterance. Pitch: semitones relative to the speaker's median F0. Pitch height: position within the speaker's range in the clip |
-| Thresholds | Hand-set starting values. **Not calibrated or validated** against human transcriptions yet |
+| Thresholds | Phrase-boundary and final-pitch settings **tuned on 6 recordings of the Santa Barbara Corpus** and checked on 5 others (0.3.0); all other thresholds are hand-set starting values. Accuracy is limited: see §9 |
 | Target notation | GAT 2 basic transcript (Selting et al., 2009; Couper-Kuhlen & Barth-Weingarten, 2011), plus the pitch jumps `↑` `↓` from the fine transcript |
 | Language | English only |
 | Speakers | One speaker per clip; no overlap or speaker handling |
@@ -118,25 +118,25 @@ All thresholds are in the `THRESHOLDS` dictionary in `rules.py` (also available 
 
 | Symbol | Rule | Flagged uncertain when |
 |---|---|---|
-| **New line** (intonation phrase boundary after a word) | A pause ≥ 0.20 s. Without such a pause: a cue score ≥ 1.2, adding up short pause (0.13–0.20 s) +1.0; final syllable ≥ 1.4 × the clip's median syllable duration +0.7; pitch reset ≥ 3 st (mean of the first 3 voiced frames of the next word minus the last 3 of this word, each within 0.15 s of the boundary) +0.7; ASR punctuation after the word +0.5 | The pause is < 0.30 s, or the cue score is < 1.7 |
+| **New line** (intonation phrase boundary after a word) | A pause ≥ 1.5 s. Otherwise a cue score ≥ 1.0, adding up: a shorter pause +0.6; final syllable ≥ 1.4 × the clip's median syllable duration +0.7; pitch reset ≥ 3 st (mean of the first 3 voiced frames of the next word minus the last 3 of this word, each within 0.15 s of the boundary) +0.7; punctuation from speech recognition after the word +1.2. So a pause alone no longer ends a phrase, while recognised punctuation alone does | The pause is < 2.0 s, or the cue score is < 1.5 |
 | `akZENT` focus accent | The word containing the most prominent syllable of the phrase (one per phrase). CAPS go on that word's **lexically stressed syllable**, looked up in the CMU Pronouncing Dictionary (first pronunciation listed; primary stress). The written word is split into that many syllables with `pyphen` en_US hyphenation or a vowel-group split. Words not in the dictionary fall back to the acoustically most prominent syllable | Its lead over the next syllable is < 0.30 z, or no written split has the right number of syllables |
-| `?` rising high | Final rise ≥ 3 st **and** the end is at ≥ 60 % of the speaker's range | Close to a threshold (below) |
+| `?` rising high | Final rise ≥ 3.5 st **and** the end is at ≥ 40 % of the speaker's range | Close to a threshold (below) |
 | `,` rising to mid | Rise ≥ 1.5 st (and not `?`) | Close to a threshold |
 | `-` level | Change between −1.5 and +1.5 st | Close to a threshold |
-| `;` falling to mid | Fall ≥ 1.5 st, end above 30 % of the range | Close to a threshold |
-| `.` falling low | Fall ≥ 1.5 st, end at or below 30 % of the range | Close to a threshold |
+| `;` falling to mid | Fall ≥ 1.5 st, end above 20 % of the range | Close to a threshold |
+| `.` falling low | Fall ≥ 1.5 st, end at or below 20 % of the range | Close to a threshold |
 | `(.)` `(-)` `(--)` `(---)` `(1.4)` | Measured pause: < 0.2 s · 0.2–0.5 s · 0.5–0.8 s · 0.8–1.0 s · > 1.0 s written as measured | Micropause (< 0.2 s) |
 | `↑` / `↓` before the accented word | Only the focus-accented word can carry one: the median F0 of its first syllable differs by ≥ 6 st from the previous syllable's (syllables with ≥ 3 voiced frames, within the phrase) | The step is < 8 st |
 
-**Final pitch, in detail.** It is measured over the phrase's final syllable, from the start of the last syllable to the end of the word. If that gives fewer than 6 voiced frames, it starts at the second-to-last syllable instead. With n cleaned voiced frames and k = max(2, n / 5): *start* = median of the first k frames, *end* = median of the last k, *change* = end − start (st), *height* = position of the end in the speaker's range. With fewer than 4 frames, `-` is written as a placeholder and flagged.
+**Final pitch, in detail.** It is measured over the last 0.5 s of voiced speech in the phrase (cleaned F0, semitones). *End* = median of the last 3 frames. The movement is measured from its turning point: *fall* = end minus the 95th percentile of the frames before the end, *rise* = end minus their 5th percentile, and whichever is larger in size is the *change*. *Height* = position of the end in the speaker's range. With fewer than 4 frames, `-` is written as a placeholder and flagged. (Until 0.2.0 the change was the difference between the medians of the first and last fifth of the final syllable, which caught only about 58 % of a real movement.)
 
 **"Close to a threshold"** means any of the following:
 - The change is within 0.7 st of ±1.5 st.
-- For rises: the change is within 0.7 st of 3 st (when the end is high enough for that to matter), or the end height is within 0.08 of 60 %.
-- For falls: the end height is within 0.08 of 30 %.
+- For rises: the change is within 0.7 st of 3.5 st (when the end is high enough for that to matter), or the end height is within 0.08 of 40 %.
+- For falls: the end height is within 0.08 of 20 %.
 - There are fewer than 6 frames.
 
-**Pauses and lines.** A pause ≥ 0.20 s always ends a phrase, so pauses inside a line are always micropauses `(.)`. Pauses between phrases get their own line.
+**Pauses and lines.** Only a pause ≥ 1.5 s always ends a phrase; shorter pauses stay inside the line (`(.)`, `(-)`, `(--)`, `(---)`) unless other cues add up to a boundary. Pauses between phrases get their own line.
 
 ## 6. Output format
 
@@ -185,6 +185,10 @@ The engine was built in iterations, each tested on clips with a known answer:
    - **Problem:** far too many pitch-jump arrows in lively speech (five in one line). **Fix:** mark a jump only into the focus-accented word.
    - **Problem:** with `start`/`end`, pitch height was judged against the window alone. **Fix:** measure the speaker's median and range on the whole recording.
    - **One engine:** the web app now imports the engine from the helgat package instead of keeping its own copy.
+9. **Version 0.3.0, after benchmarking** (against a human GAT 2 transcript and the Santa Barbara Corpus):
+   - **Problem:** every pause ≥ 0.2 s started a new line, so conversation was over-split (boundary precision 42 % against GAT 2). **Fix:** a pause is now one weighted cue; the weights were tuned on 6 Santa Barbara recordings. On 5 held-out recordings boundary agreement rose from κ 0.57 to 0.66 (F1 0.63 → 0.72).
+   - **Problem:** final pitch was measured inside the last syllable only and caught about 58 % of a movement. **Fix:** measure over the last 0.5 s, from the turning point to the end, with thresholds tuned on the same 6 recordings. On held-out data this changed little (κ 0.10 → 0.14): final pitch remains the weakest part.
+   - **New option:** `cpu_threads` for speech recognition (a small speed gain; recognition isn't the slowest step).
 
 ## 9. Testing so far
 
@@ -203,11 +207,22 @@ The engine was built in iterations, each tested on clips with a known answer:
 
 **Real speech, informal check.** The engine was also run on a real recording, the talk "How to sound smart in your TEDx Talk" (Will Stephen, TEDxNewYork). Listening along, the author judged the transcription good overall. This was an informal check, not a blind comparison, and the talk is an easy case: a professional speaker on a studio microphone with clear, deliberately exaggerated intonation. One visible error: in fast speech (60–75 s), several phrases were merged into one line.
 
-**Not done yet:** a blind comparison with a human GAT 2 transcription of real recordings (per-symbol agreement, Cohen's kappa); tuning the thresholds on one half of the items and testing on the other.
+**Benchmarks (0.3.0).** Agreement (Cohen's κ; 0 = chance, 1 = perfect):
+
+| | Human GAT 2 sample (86 s phone call) | Santa Barbara Corpus, 5 held-out recordings | Two experts, same audio |
+|---|---|---|---|
+| Phrase boundaries | 0.32 | 0.66 | 0.83 |
+| Pauses | 0.36 | 0.53 | 0.84 |
+| Focus accents | 0.19 | not marked in the corpus | |
+| Final pitch | ≈ 0 (chance) | 0.14 (rising / continuing / final) | 0.74 |
+
+The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against GAT 2 on a shared excerpt. Clear single-speaker speech scores better than conversation. Full reports: the benchmark folder of the thesis project.
+
+**Not done yet:** benchmarks on clean single-speaker recordings such as minimal pairs; a second human GAT 2 reference.
 
 ## 10. Known limitations
 
-- **Accuracy hasn't been measured** against a human GAT 2 transcription yet; so far there is only an informal check on real speech (see [§9](#9-testing-so-far)).
+- **Accuracy is limited** (see [§9](#9-testing-so-far)): phrase boundaries and pauses agree moderately with human transcribers, focus accents weakly, and final pitch hardly better than chance.
 - Prominence uses F0 **height**, not the shape of the pitch movement. There is no correction for declination (pitch drifting down over a phrase favours early words) or for phrase-final lengthening (favours last words).
 - Syllables are acoustic (intensity peaks), so the count can be wrong; "didn't" often gets two.
 - Which **word** carries the accent is decided acoustically; which **syllable** gets the capitals comes from the dictionary. A deliberately shifted stress ("I said EXport, not IMport") would therefore be written on the dictionary syllable. Splitting the written word still relies on hyphenation, which isn't the same as syllabification.

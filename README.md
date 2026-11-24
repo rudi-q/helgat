@@ -37,10 +37,10 @@ print(t)
 
 ## Status
 
-**Experimental (0.2.0).**
+**Experimental (0.3.0).**
 
 - Accuracy has **not yet been validated** against human GAT 2 transcripts.
-- It has been tested on synthetic test clips and, informally, on one real recording (a TEDx talk), where the output looked good. A systematic comparison with human GAT 2 is still to come.
+- Benchmarked against human transcriptions (κ: 0 = chance, 1 = perfect): phrase boundaries κ 0.66 and pauses κ 0.53 on held-out conversational recordings (two experts agree at about 0.8); focus accents κ 0.19 and final pitch about chance against a human GAT 2 transcript. Treat accents and final pitch as rough guesses.
 - Treat the output as a draft to check by ear, not as a finished transcript.
 
 ## Install
@@ -134,13 +134,13 @@ Constants: `speech2gat2.THRESHOLDS` (all decision thresholds), `speech2gat2.WEIG
 
 | Symbol | Meaning | Decided from |
 |---|---|---|
-| new line | Intonation phrase boundary | A pause of at least 0.2 s, or a combination of a short pause, final lengthening, a pitch reset and (weakly) punctuation from speech recognition |
+| new line | Intonation phrase boundary | A pause of at least 1.5 s, or a combination of cues: a shorter pause, final lengthening, a pitch reset and punctuation from speech recognition (weights tuned on real conversation) |
 | `akZENT` | Focus accent | The word with the most prominent syllable of each phrase; capitals on its dictionary-stressed syllable (CMU Pronouncing Dictionary) |
-| `?` | Final pitch rising high | A rise of at least 3 semitones ending in the top 40 % of the speaker's range |
+| `?` | Final pitch rising high | A rise of at least 3.5 semitones ending in the top 60 % of the speaker's range |
 | `,` | Rising to mid | A rise of at least 1.5 semitones |
 | `-` | Level | A change smaller than 1.5 semitones |
-| `;` | Falling to mid | A fall of at least 1.5 semitones ending above 30 % of the range |
-| `.` | Falling low | A fall of at least 1.5 semitones ending at or below 30 % of the range |
+| `;` | Falling to mid | A fall of at least 1.5 semitones ending above 20 % of the range |
+| `.` | Falling low | A fall of at least 1.5 semitones ending at or below 20 % of the range |
 | `(.)` `(-)` `(--)` `(---)` `(1.4)` | Pauses | Measured silence: under 0.2 s, 0.2–0.5 s, 0.5–0.8 s, 0.8–1.0 s, over 1.0 s (written as measured) |
 | `↑` `↓` | Pitch jump (a fine-transcript symbol) | A step of at least 6 semitones into the accented word |
 
@@ -168,7 +168,7 @@ speech2gat2 clip.wav --json clip.gat2.json
 
 ## Limitations
 
-- Accuracy not yet measured: tested on synthetic clips, and informally on one real talk.
+- Limited accuracy, especially for final pitch (about chance) and focus accents (see Status and METHOD.md §9).
 - Prominence uses pitch height, not the shape of the pitch movement, and doesn't correct for declination or phrase-final lengthening.
 - Syllables are detected acoustically, so counts can be off ("didn't" often gets two). Capitals go on the dictionary-stressed syllable, so a deliberately shifted stress is not shown.
 - The speaker's pitch range comes from the audio you pass in (the whole file, also when you use `start`/`end`). For a standalone one- or two-word clip it is unreliable; keep a speaker's items in one file and use windows.

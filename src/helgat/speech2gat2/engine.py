@@ -14,6 +14,8 @@ Copied verbatim from the reference implementation; see METHOD.md for every param
 
 from __future__ import annotations
 
+import os
+
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -58,17 +60,24 @@ def _noop(*args, **kwargs):
     pass
 
 
+def default_threads() -> int:
+    """CPU threads for Whisper: half the logical cores, between 4 and 8."""
+    return max(4, min(8, (os.cpu_count() or 8) // 2))
+
+
 def recognize_words(snd: parselmouth.Sound, model_name: str, lang: str | None,
-               progress=_noop, meta: dict | None = None) -> list[Word]:
+               progress=_noop, meta: dict | None = None, cpu_threads: int | None = None) -> list[Word]:
     from faster_whisper import WhisperModel
 
-    if model_name not in _MODELS:
+    threads = cpu_threads or default_threads()
+    key = (model_name, threads)
+    if key not in _MODELS:
         progress("load_asr", detail=f"Whisper {model_name}")
-        _MODELS[model_name] = WhisperModel(model_name, device="cpu", compute_type="int8")
+        _MODELS[key] = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=threads)
     progress("transcribe", 0.0)
     # pass raw 16 kHz samples, so faster-whisper never has to decode the file itself
     audio = snd.resample(16000).values[0].astype(np.float32)
-    segments, info = _MODELS[model_name].transcribe(audio, language=lang, word_timestamps=True)
+    segments, info = _MODELS[key].transcribe(audio, language=lang, word_timestamps=True)
     if meta is not None:
         meta["language"] = info.language  # detected when lang is None
     words = []
@@ -255,7 +264,8 @@ def load_sound(path: Path) -> parselmouth.Sound:
 
 
 def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "en",
-            progress=_noop, meta: dict | None = None, f0_ref: float | None = None):
+            progress=_noop, meta: dict | None = None, f0_ref: float | None = None,
+            cpu_threads: int | None = None):
     """Run the full pipeline. Returns (words, pitch, intensity, f0_ref).
     If given, meta receives {"language": <code>} (useful when lang is None = auto).
     f0_ref: the speaker's median F0 in Hz, if it was measured on more speech than `snd`
@@ -274,7 +284,7 @@ def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "
     if f0_ref is None:
         f0_ref = float(np.median(f0[f0 > 0]))
 
-    words = recognize_words(snd, model, lang, progress, meta)
+    words = recognize_words(snd, model, lang, progress, meta, cpu_threads)
     if not words:
         raise ValueError("No words recognised.")
     align(snd, words, progress)

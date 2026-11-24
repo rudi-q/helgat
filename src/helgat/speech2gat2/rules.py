@@ -20,8 +20,8 @@ What it does not mark (yet): secondary accents, lengthening (:), loudness and
 tempo (<<f>>, <<all>> ...), breathing, laughter, overlap. Whisper also drops
 fillers ("uh", "um") and hesitations, which GAT 2 would keep.
 
-Thresholds are starting values chosen for this prototype, not taken from the
-literature; they are collected in THRESHOLDS so they can be tuned.
+Boundary and final-pitch settings were tuned on Santa Barbara Corpus recordings (0.3.0);
+the others are starting values chosen for this prototype. All are collected in THRESHOLDS.
 """
 
 from __future__ import annotations
@@ -34,14 +34,21 @@ import numpy as np
 
 THRESHOLDS = {
     "min_silence": 0.13,     # s; shorter silences are treated as stop closures
-    "boundary_pause": 0.20,  # s; a pause this long always ends a phrase
-    "sure_pause": 0.30,      # s; ... and we are confident about it
+    # boundary settings tuned on 6 Santa Barbara Corpus recordings (held-out check: 5 others)
+    "long_pause": 1.5,       # s; a pause this long always ends a phrase
+    "sure_pause": 2.0,       # s; ... and we are confident about it
+    "w_pause": 0.6,          # boundary score for a shorter pause (min_silence .. long_pause)
+    "w_lengthening": 0.7,    # ... for a lengthened final syllable
+    "w_reset": 0.7,          # ... for an upward pitch reset
+    "w_punct": 1.2,          # ... for ASR punctuation after the word
+    "boundary_score": 1.0,   # a boundary needs at least this score (uncertain below +0.5)
     "lengthening": 1.4,      # final syllable / median syllable duration
     "reset": 3.0,            # st; upward pitch reset across a boundary
+    "final_window": 0.5,     # s; final pitch is measured over the last this-much of voiced speech
     "level": 1.5,            # st; final movement smaller than this = level (-)
-    "rise_high": 3.0,        # st; rise at least this big ...
-    "high_end": 0.60,        # ... ending above this share of the range = ?
-    "low_end": 0.30,         # fall ending below this share of the range = .
+    "rise_high": 3.5,        # st; rise at least this big ...
+    "high_end": 0.40,        # ... ending above this share of the range = ?
+    "low_end": 0.20,         # fall ending below this share of the range = .
     "jump": 6.0,             # st; step between neighbouring syllables = ↑ / ↓
     "accent_margin": 0.30,   # z; top syllable must beat the runner-up by this
 }
@@ -216,6 +223,31 @@ def spell_accent(word: str, n_acoustic: int, k_acoustic: int, rel: float) -> tup
     return "".join(p.upper() if q == k else p for q, p in enumerate(parts)), exact
 
 
+def final_segment(track: "Track", phrase_start: float, phrase_end: float, window: float):
+    """Cleaned voiced F0 (st) over the last `window` seconds of voiced speech in the phrase.
+    Returns (frames, time of the first frame)."""
+    sel = (track.t >= phrase_start) & (track.t <= phrase_end) & ~np.isnan(track.st)
+    t, st = track.t[sel], track.st[sel]
+    if not len(t):
+        return np.array([]), phrase_end
+    keep = t >= t[-1] - window
+    return st[keep], float(t[keep][0])
+
+
+def final_movement(seg: np.ndarray, edge: int = 3) -> tuple[float, float]:
+    """(change in st, end value) of the final pitch movement.
+
+    The end value is the median of the last `edge` frames. The movement is measured from the
+    turning point before it: from the highest pitch for a fall, from the lowest for a rise;
+    whichever change is larger wins (5th/95th percentiles, so single stray frames don't count).
+    """
+    end = float(np.median(seg[-edge:]))
+    body = seg[:-edge] if len(seg) > edge + 1 else seg
+    fall = end - float(np.percentile(body, 95))
+    rise = end - float(np.percentile(body, 5))
+    return (rise if abs(rise) >= abs(fall) else fall), end
+
+
 # ---------------------------------------------------------------- data out
 @dataclass
 class Token:
@@ -279,24 +311,25 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
     for i in range(n - 1):
         w, nxt = words[i], words[i + 1]
         cues, score = [], 0.0
-        if gap[i] >= T["boundary_pause"]:
+        if gap[i] >= T["long_pause"]:
             boundaries[i] = (gap[i] < T["sure_pause"], f"pause of {gap[i]:.2f} s")
             continue
+        # a shorter pause is one cue among several: GAT 2 allows pauses inside a phrase
         if gap[i] > 0:
-            score += 1.0
-            cues.append(f"short pause ({gap[i]:.2f} s)")
+            score += T["w_pause"]
+            cues.append(f"pause ({gap[i]:.2f} s)")
         if w.syllables and w.syllables[-1].duration / med_dur >= T["lengthening"]:
-            score += 0.7
+            score += T["w_lengthening"]
             cues.append(f"final syllable lengthened ×{w.syllables[-1].duration / med_dur:.1f}")
         before, after = track.window(w.end - 0.15, w.end), track.window(nxt.start, nxt.start + 0.15)
         if len(before) and len(after) and after[:3].mean() - before[-3:].mean() >= T["reset"]:
-            score += 0.7
+            score += T["w_reset"]
             cues.append(f"pitch reset +{after[:3].mean() - before[-3:].mean():.1f} st")
         if PUNCT.search(w.text):
-            score += 0.5
+            score += T["w_punct"]
             cues.append("ASR punctuation (weak cue)")
-        if score >= 1.2:
-            boundaries[i] = (score < 1.7, "; ".join(cues))
+        if score >= T["boundary_score"]:
+            boundaries[i] = (score < T["boundary_score"] + 0.5, "; ".join(cues))
 
     # phrases = runs of word indices
     phrases, cur = [], []
@@ -363,16 +396,13 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
                 line.tokens.append(Token(_pause_symbol(gap[i]), "pause", f"silence of {gap[i]:.2f} s",
                                          gap[i] < 0.2, w.end, words[i + 1].start))
 
-        # final pitch movement over the last syllable (or two, if the last is short / unvoiced)
+        # final pitch movement: the last `final_window` seconds of voiced speech in the phrase,
+        # measured from the turning point of the movement (highest or lowest pitch) to the end
         last_w = words[ids[-1]]
-        fin_syls = last_w.syllables[-2:] if len(last_w.syllables) >= 2 else last_w.syllables
-        seg = track.window(fin_syls[-1].start, last_w.end) if fin_syls else np.array([])
-        if len(seg) < 6 and fin_syls:
-            seg = track.window(fin_syls[0].start, last_w.end)
+        seg, t_from = final_segment(track, words[ids[0]].start, last_w.end, T["final_window"])
         if len(seg) >= 4:
-            k = max(2, len(seg) // 5)
-            a, b = float(np.median(seg[:k])), float(np.median(seg[-k:]))
-            d, h = b - a, track.height(b)
+            d, b = final_movement(seg)
+            h = track.height(b)
             if d >= T["rise_high"] and h >= T["high_end"]:
                 sym = "?"
             elif d >= T["level"]:
@@ -393,13 +423,13 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
             elif d <= -T["level"]:  # ; vs .
                 near |= abs(h - T["low_end"]) < 0.08
             few = len(seg) < 6
-            why = (f"final pitch {names[sym]}: {'rose' if d > 0 else 'fell'} {abs(d):.1f} st over the final "
-                   f"syllable, ending at {round(h * 100)}% of the speaker's range")
+            why = (f"final pitch {names[sym]}: {'rose' if d > 0 else 'fell'} {abs(d):.1f} st towards the end "
+                   f"of the phrase, ending at {round(h * 100)}% of the speaker's range")
             unsure = (["close to a category threshold"] if near else []) + \
                      ([f"only {len(seg)} pitch frames"] if few else [])
             if unsure:
                 why += "; uncertain: " + ", ".join(unsure)
-            line.tokens.append(Token(sym, "final", why, bool(unsure), fin_syls[-1].start, last_w.end))
+            line.tokens.append(Token(sym, "final", why, bool(unsure), t_from, last_w.end))
         else:
             line.tokens.append(Token("-", "final", "no reliable pitch at the end of the phrase; "
                                                    "level is only a placeholder", True, last_w.end, last_w.end))

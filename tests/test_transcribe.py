@@ -113,3 +113,26 @@ def test_pitch_jumps_only_on_the_accented_word(dialogue):
 def test_window_uses_whole_recording_pitch_reference(dialogue):
     t = speech2gat2.transcribe(DIALOGUE, start=3.2, end=5.0)
     assert t.speaker_f0_hz == dialogue.speaker_f0_hz
+
+
+# ---------------------------------------------------------------- 0.3.0
+@pytest.mark.parametrize("change", [-8.0, -4.0, 4.0, 8.0])
+def test_final_movement_measures_the_whole_change(change):
+    from helgat.speech2gat2 import rules
+
+    seg = np.linspace(0.0, change, 40)                 # a linear rise or fall
+    d, end = rules.final_movement(seg)
+    assert abs(d - change) < 0.15 * abs(change) and abs(end - change) < 0.5
+
+
+def test_final_movement_after_a_peak_is_a_fall():
+    from helgat.speech2gat2 import rules
+
+    seg = np.concatenate([np.linspace(0, 6, 15), np.linspace(6, 0.5, 25)])   # rise to an accent, then fall
+    d, _ = rules.final_movement(seg)
+    assert d < -4
+
+
+def test_cpu_threads_setting():
+    t = speech2gat2.transcribe(RISE, cpu_threads=2)
+    assert [line.text for line in t.lines] == ["oKAY?"]
