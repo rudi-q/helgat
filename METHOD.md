@@ -16,9 +16,7 @@ Technical description of the automatic GAT 2 engine in this package (`src/helgat
 10. [Known limitations](#10-known-limitations)
 11. [Alternatives](#11-alternatives)
 12. [Reproducing it](#12-reproducing-it)
-13. [Questions your supervisors may ask](#13-questions-your-supervisors-may-ask)
-14. [Thesis paragraph (draft)](#14-thesis-paragraph-draft)
-15. [References](#15-references)
+13. [References](#13-references)
 
 ---
 
@@ -26,7 +24,7 @@ Technical description of the automatic GAT 2 engine in this package (`src/helgat
 
 The engine is a **rule-based (knowledge-based) acoustic-phonetic pipeline** that turns a recording into a draft of a **basic-level GAT 2** transcript. Neural models are used only for the **word layer**: Whisper recognizes the words and Meta's MMS aligner finds when each word starts and ends. Everything **prosodic** is measured with classic signal processing in Praat (pitch, intensity, duration, silences) and converted into GAT 2 symbols by **hand-set thresholds**. Nothing about prosody is learned from data. Every symbol in the output carries the measurement that produced it and a flag when the decision is uncertain.
 
-**Short label for the thesis:** *rule-based automatic GAT 2 from acoustic measurements.* It is **not** wavelet-based (see [§11](#11-alternatives)).
+**Short label:** *rule-based automatic GAT 2 from acoustic measurements.* It is **not** wavelet-based (see [§11](#11-alternatives)).
 
 ## 2. What kind of method it is
 
@@ -34,7 +32,7 @@ The engine is a **rule-based (knowledge-based) acoustic-phonetic pipeline** that
 |---|---|
 | Type | Rule-based / heuristic (knowledge-based) |
 | Learning | Unsupervised: no labelled training data, nothing trained on GAT 2 or ToBI |
-| Determinism | Same audio and same model versions give the same output |
+| Determinism | The same input gives the same output: Whisper's sampling fallback runs with a fixed seed (since 0.4.0). Lossy versions of a recording (MP3, OGG) can give slightly different symbols than the WAV, because compression changes the audio |
 | Normalization | Prominence: z-scores within the utterance. Pitch: semitones relative to the speaker's median F0. Pitch height: position within the speaker's range in the clip |
 | Thresholds | Phrase-boundary and final-pitch settings **tuned on 6 recordings of the Santa Barbara Corpus** and checked on 5 others (0.3.0); all other thresholds are hand-set starting values. Accuracy is limited: see §9 |
 | Target notation | GAT 2 basic transcript (Selting et al., 2009; Couper-Kuhlen & Barth-Weingarten, 2011), plus the pitch jumps `↑` `↓` from the fine transcript |
@@ -58,7 +56,7 @@ audio (mp3, wav, m4a …)
 
 ### 4.1 Audio
 
-Non-WAV input is converted with ffmpeg to 16 kHz mono WAV. WAV files are read directly and mixed to mono.
+Every input takes the same path: WAV files are read directly, other formats are decoded by ffmpeg at their native rate, NumPy arrays and Praat sounds are taken as they are (integer arrays scaled from their type's full range); then everything is mixed to mono and resampled to 16 kHz with Praat. So a WAV and a lossless FLAC of the same audio give identical results, and all measurements run at 16 kHz.
 
 ### 4.2 Acoustic analysis (Praat via Parselmouth)
 
@@ -68,13 +66,15 @@ Non-WAV input is converted with ffmpeg to 16 kHz mono WAV. WAV files are read di
 
 ### 4.3 Words
 
-- faster-whisper (a CTranslate2 implementation of Whisper; Radford et al., 2023), model `base.en`, int8 on CPU, word timestamps on, language English.
+- faster-whisper (a CTranslate2 implementation of Whisper; Radford et al., 2023), model `base.en`, int8 on CPU, word timestamps on, language English. When greedy decoding fails, Whisper retries with random sampling; the random seed is fixed (0), so repeated runs agree.
+- **Non-speech:** a recognised segment is dropped when Whisper's no-speech probability is above 0.6 and its mean word probability below 0.3. Tones, noise and music otherwise come out as a word or two ("you", "heh heh"); with nothing left, `transcribe` raises a `ValueError`.
+- **Confidence:** the mean word probability is reported as `asr_confidence`; below 0.6 a warning says the audio may not be clear English speech (real read speech in the tests: 0.87–0.95; German read by an English voice: 0.51). Whisper `base.en` can't detect the language itself, so this is the only language check.
 
 ### 4.4 Word timing: forced alignment
 
 Whisper's own word timestamps were too coarse (see [§8](#8-how-it-was-built)), so the words are re-timed:
 
-- **Aligner:** torchaudio `MMS_FA`, a wav2vec 2.0-based CTC aligner from Meta's MMS project (Pratap et al., 2024). Text is romanized first: lower case, `ß` → `ss`, accents stripped, only a–z and the apostrophe kept. Words with nothing left keep Whisper's times.
+- **Aligner:** torchaudio `MMS_FA`, a wav2vec 2.0-based CTC aligner from Meta's MMS project (Pratap et al., 2024). Its memory grows quickly with the length of the audio, so audio longer than 45 s is aligned in pieces of at most about 30 s, each cut in the middle of the widest gap between recognised words in its second half (a 6-minute talk: about 2 minutes and 3.3 GB on a laptop CPU; before, 2 minutes of audio exhausted the memory). Text is romanized first: lower case, `ß` → `ss`, accents stripped, only a–z and the apostrophe kept. Words with nothing left keep Whisper's times.
 - **Word edges.** CTC aligners mark short "spikes", not the full extent of a word, so:
   1. Gaps under 0.25 s between neighbouring words are closed: the earlier word ends where the next one starts.
   2. Longer gaps are treated as real pauses: the earlier word is extended only to its last frame louder than (maximum − 25 dB).
@@ -93,7 +93,7 @@ After de Jong & Wempe (2009), within each aligned word:
 
 ### 4.6 Silences
 
-A frame is silent when its intensity is below max(5th percentile + 6 dB, 90th percentile − 25 dB) of the clip. A run of silent frames counts as a **pause** if it lasts at least **0.13 s**; shorter silences are treated as stop closures. Each pause is assigned to the word boundary it falls in: between the last syllable nucleus of one word and the first nucleus of the next.
+A frame is silent when its intensity is below max(5th percentile + 6 dB, 90th percentile − 25 dB) of the clip. A run of silent frames counts as a **pause** if it lasts at least **0.13 s**; shorter silences are treated as stop closures. In controlled tests (silences inserted between words), pauses shorter than about 0.2 s were not detected in practice, because the surrounding sounds fill the gap at this threshold. Each pause is assigned to the word boundary it falls in: between the last syllable nucleus of one word and the first nucleus of the next.
 
 ### 4.7 Per-syllable features and prominence
 
@@ -144,16 +144,20 @@ All thresholds are in the `THRESHOLDS` dictionary in `rules.py` (also available 
 - Words in lower case with ASR punctuation removed. The final pitch symbol is attached to the last word (`car.`); `↑` and `↓` are attached to the following word (`↑CAR`).
 - Every symbol carries a `reason` (the measurement behind it) and an `uncertain` flag. In a Jupyter notebook the transcript renders with the reason on hover and uncertain symbols underlined; `Transcript.explain()` prints every symbol with its reason.
 
-Example (synthetic test dialogue):
+Example (public-domain reading of Chekhov's *The Bet*, `tests/data/bet_execution.wav`):
 
 ```
-001   S:  pizza again toNIGHT?
-002       (1.8)
-003       I had pizza yesterday.
-004       (2.3)
-005       FINE.
+001   S:  execution KILLS instantly?
+002       (-)
+003       LIFE imprisonment kills by degrees.
+004       (--)
+005       who is the more huMANE executioner.
 006       (-)
-007       LET'S do thai.
+007       one who kills you in a few SEConds?
+008       (-)
+009       or one who DRAWS the life out of you incessantly.
+010       (-)
+011       for YEARS.
 ```
 
 ## 7. Why it was built this way
@@ -203,7 +207,7 @@ The engine was built in iterations, each tested on clips with a known answer:
 | `g3`: "Old men, and women." | Two phrases with a pause | `OLD men-` / `(---)` / `and WOMen.` |
 | `g4`: dialogue with pauses | Phrases, pauses, question rise | See the example in [§6](#6-output-format) |
 
-`g4`, `g5` and `t4` are bundled in `tests/data/` and checked by the regression tests (`pytest`).
+These synthetic clips were used during development and are no longer bundled. The regression tests (`pytest`) now use public-domain LibriVox speech and Praat-manipulated versions of it with known answers (`tests/data/CREDITS.md`): a final rise and a final fall of 8 semitones imposed on the same sentence (`instantly?` / `instantly.`) and a boosted word (`deGREES`).
 
 **Real speech, informal check.** The engine was also run on a real recording, the talk "How to sound smart in your TEDx Talk" (Will Stephen, TEDxNewYork). Listening along, the author judged the transcription good overall. This was an informal check, not a blind comparison, and the talk is an easy case: a professional speaker on a studio microphone with clear, deliberately exaggerated intonation. One visible error: in fast speech (60–75 s), several phrases were merged into one line.
 
@@ -216,7 +220,7 @@ The engine was built in iterations, each tested on clips with a known answer:
 | Focus accents | 0.19 | not marked in the corpus | |
 | Final pitch | ≈ 0 (chance) | 0.14 (rising / continuing / final) | 0.74 |
 
-The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against GAT 2 on a shared excerpt. Clear single-speaker speech scores better than conversation. Full reports: the benchmark folder of the thesis project.
+The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against GAT 2 on a shared excerpt. Clear single-speaker speech scores better than conversation. The full benchmark reports are not part of this repository.
 
 **Not done yet:** benchmarks on clean single-speaker recordings such as minimal pairs; a second human GAT 2 reference.
 
@@ -245,73 +249,31 @@ The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against G
 ## 12. Reproducing it
 
 ```
-# once: an environment outside any synced folder, then an editable install of this package
-uv venv ~/.venvs/helgat --python 3.12
-uv pip install --python ~/.venvs/helgat/Scripts/python.exe -e ".[dev]" \
-  --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"            # from a clone of this repository; ffmpeg is needed for non-WAV audio
 ```
 
 ```python
 from helgat import speech2gat2
-t = speech2gat2.transcribe("tests/data/g4_pizza_dialogue.wav")
+t = speech2gat2.transcribe("tests/data/bet_execution.wav")
 t.explain()   # the transcript, then every symbol with the measurement behind it
 ```
 
-Command line: `speech2gat2 tests/data/g4_pizza_dialogue.wav --explain`. Tests: `python -m pytest`.
+Command line: `speech2gat2 tests/data/bet_execution.wav --explain`. Tests: `python -m pytest`. Test clips: `python tests/data/make_clips.py` rebuilds them from LibriVox.
 
-The first run downloads Whisper `base.en` (~145 MB) and the MMS aligner (~1.2 GB). Tested versions are listed in `README.md`.
+The first run downloads Whisper `base.en` (~145 MB) and the MMS aligner (~1.2 GB; CC BY-NC 4.0, non-commercial). `pyproject.toml` gives tested version ranges; the exact versions used for the numbers here were Python 3.12, torch 2.15, torchaudio 2.11, faster-whisper 1.2.1 and Parselmouth 0.4.7.
 
 **Where things are in the code** (`src/helgat/speech2gat2/`):
 
 | File | Contains |
 |---|---|
-| `engine.py` | `load_sound`, `recognize_words` (Whisper), `align` (MMS + word-edge fixes), `find_silences`, `find_nuclei`, `syllables_for_word`, `measure`, `score` (prominence), `analyze` (the whole acoustic pipeline), `WEIGHTS`, `MIN_DIP_DB` |
+| `engine.py` | `to_mono16k` (the one input path), `load_sound`, `recognize_words` (Whisper, non-speech filter, confidence), `align` (MMS in pieces via `_align_chunks`, plus word-edge fixes), `find_silences`, `find_nuclei`, `syllables_for_word`, `measure`, `score` (prominence), `analyze` (the whole acoustic pipeline), `WEIGHTS`, `MIN_DIP_DB` |
 | `rules.py` | `THRESHOLDS`, `Track` (F0 cleaning and speaker range), `ortho_syllables` (CAPS placement), `draft` (all GAT 2 rules), `to_text` |
 | `api.py` | `transcribe` (input handling, the `start`/`end` window, times in source-audio seconds) and the result types `Transcript`, `Line`, `Symbol`, `WordInfo`, `SyllableInfo` |
 | `cli.py` | the `speech2gat2` command |
 
-## 13. Questions your supervisors may ask
-
-**"How did you build it?"**
-As a Python pipeline: Whisper and the MMS aligner give the words and their timing, Praat (through Parselmouth) gives pitch, intensity and syllable measurements, and hand-set rules turn those into GAT 2 symbols. It was built in iterations, each tested on synthetic clips with known answers; each round fixed the problems those tests revealed ([§8](#8-how-it-was-built)).
-
-**"Why rule-based, and not our wavelet method or a trained model?"**
-There's no labelled GAT 2 data to train a model on, and rules are transparent: every symbol shows the measurement behind it. The wavelet method is the planned second method for prominence and boundaries, and I'd welcome your advice on using the toolkit.
-
-**"How do you define prominence? Where do the weights come from?"**
-A weighted sum of z-scores within the utterance: 0.4 maximum F0, 0.4 mean intensity, 0.2 duration. The weights are a starting point, not fitted. I know it uses pitch height rather than movement and doesn't correct for declination or final lengthening.
-
-**"How are syllables found?"**
-Voiced intensity peaks separated by dips of at least 2 dB, inside each aligned word, after de Jong & Wempe (2009).
-
-**"How do you decide between `?` and `,`, or `;` and `.`?"**
-By the F0 change over the final syllable (≥ 1.5 st counts as movement; ≥ 3 st plus an end in the top 40 % of the range is "rising high") and by where the pitch ends in the speaker's range. The range currently comes from the clip itself, which is unreliable for short clips; the fix is a reference recording per speaker.
-
-**"How accurate is it?"**
-It hasn't been measured yet. It behaves as designed on synthetic test clips, and on a real TEDx talk the output looked good while I listened along, but that was an informal check. I'll compare it with my own GAT 2 transcription of every item, symbol by symbol, with Cohen's kappa.
-
-**"What about pitch-tracking errors?"**
-Praat's autocorrelation method with a 60–500 Hz range, then a median filter against octave jumps and removal of short creaky fragments at the edges of voicing. A speaker-adapted floor and ceiling would be better.
-
-**"Doesn't Whisper bias the input?"**
-Whisper drops fillers and adds punctuation partly from the intonation. The engine uses that punctuation only as a weak phrase-boundary cue and strips it from the output. In the experiment, the plain baseline should use the same Whisper words without punctuation, so the conditions differ only in prosody.
-
-**"Why not AuToBI or another ToBI tool?"**
-They produce ToBI labels and are trained on American English corpora. ToBI categories don't map one-to-one onto GAT 2's, and GAT 2 is the notation this thesis tests.
-
-**"Which GAT 2 level does it produce?"**
-The basic level, plus `↑` `↓` from the fine level. Lengthening, loudness, tempo and voice quality aren't measured yet, so I expect little benefit on the irony items (part of H3).
-
-**"Is it reproducible?"**
-Yes. It's deterministic, the code and thresholds are under version control, and the package versions are pinned.
-
-## 14. Thesis paragraph (draft)
-
-> Automatic GAT 2 annotations were generated with a rule-based acoustic pipeline. Word boundaries were obtained by forced alignment with the MMS aligner (Pratap et al., 2024). Fundamental frequency (autocorrelation method; Boersma, 1993) and intensity were extracted in Praat via Parselmouth (Jadoul et al., 2018), and syllable nuclei were located as voiced intensity peaks (after de Jong & Wempe, 2009). Each syllable's prominence was computed as a weighted sum of within-utterance z-scores of maximum F0, mean intensity and duration. Hand-set thresholds then mapped these measurements to basic-level GAT 2 symbols: intonation phrase boundaries (pauses, pre-boundary lengthening, F0 reset), one focus accent per phrase (the most prominent syllable), the final pitch movement (the F0 change over the final syllable in semitones, and its end point relative to the speaker's range), and pauses (measured silences mapped to GAT 2 duration categories).
-
-Words come from Whisper (`base.en`); the aligner re-times them.
-
-## 15. References
+## 13. References
 
 - Boersma, P. (1993). Accurate short-term analysis of the fundamental frequency and the harmonics-to-noise ratio of a sampled sound. *Proceedings of the Institute of Phonetic Sciences, University of Amsterdam, 17*, 97–110.
 - Boersma, P., & Weenink, D. *Praat: doing phonetics by computer* [Computer software]. https://www.praat.org
@@ -327,4 +289,4 @@ Words come from Whisper (`base.en`); the aligner re-times them.
 
 Software: faster-whisper (SYSTRAN), torchaudio `MMS_FA`, Parselmouth, `pyphen`, `cmudict`, ffmpeg. Tested versions are listed in `README.md`.
 
-*Check every reference against the original before it goes into the thesis. The Suni et al. (2017) entry was verified on 2026-11-10; the others are from memory.*
+*The Suni et al. (2017) entry was checked against the publisher's record; check the others against the originals before citing them.*

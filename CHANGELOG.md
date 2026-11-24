@@ -1,0 +1,31 @@
+# Changelog
+
+## Unreleased (0.4.0.dev0)
+
+- **Licence:** GPL-3.0-or-later (`LICENSE`), with `NOTICE.md` on the runtime models: the MMS forced aligner is CC BY-NC 4.0, so helgat may only be used non-commercially.
+- **One input path:** every input (WAV, other formats via ffmpeg, NumPy arrays, Praat sounds) is mixed to mono and resampled to 16 kHz the same way; a WAV and a lossless FLAC of the same audio now give identical results.
+- **Integer arrays** (e.g. int16 PCM) are scaled from their type's full range instead of being misread.
+- **Non-speech:** tones, noise and music are dropped and raise a clear `ValueError` instead of a made-up transcript. A `UserWarning` flags low recognition confidence (e.g. non-English speech); the mean word probability is in `Transcript.asr_confidence`.
+- **Deterministic:** Whisper's sampling fallback uses a fixed seed, so repeated runs agree.
+- **Long audio:** forced alignment runs in pieces of about 30 s, so long recordings work in one call with bounded memory.
+- **Clearer errors** for undecodable files and a missing ffmpeg; the command line prints them and exits with code 2.
+- A notice is logged before the first model download.
+- **Tests** use public-domain LibriVox speech and Praat-manipulated versions of it (`tests/data/CREDITS.md`) instead of text-to-speech clips.
+- Upper version bounds for the dependencies; `CITATION.cff`, `CONTRIBUTING.md`, this changelog.
+- Documentation: honest status with benchmark figures, generic install instructions, corrected licence information.
+
+## 0.3.0
+
+- **Phrase boundaries:** a pause no longer forces a new line on its own; boundaries come from a weighted score of pause, final lengthening, pitch reset and recognised punctuation, tuned on Santa Barbara Corpus recordings (held-out boundary κ 0.57 → 0.66).
+- **Final pitch** is measured over the last 0.5 s of voiced speech, from the turning point to the end; thresholds re-tuned.
+- New option `transcribe(..., cpu_threads=N)`.
+
+## 0.2.0
+
+- Capitals on the dictionary-stressed syllable (CMU Pronouncing Dictionary).
+- Pitch-jump arrows only into the focus-accented word.
+- With `start`/`end`, the speaker's median pitch and range are measured on the whole recording.
+
+## 0.1.0
+
+- First version: `speech2gat2.transcribe()` with words from Whisper, MMS forced alignment, Praat measurements and rule-based basic-level GAT 2.

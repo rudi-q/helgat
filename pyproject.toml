@@ -7,15 +7,29 @@ name = "helgat"
 version = "0.4.0.dev0"
 description = "Draft GAT 2 transcripts of English speech from acoustic measurements (experimental)."
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE.md"]
+authors = [{ name = "Rudi K." }]
 requires-python = ">=3.10"
+keywords = ["GAT 2", "prosody", "transcription", "speech", "intonation", "linguistics", "phonetics"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Text Processing :: Linguistic",
+]
+# Upper bounds: torchaudio's forced-alignment API (MMS_FA, forced_align) is in maintenance mode and
+# may be removed; the bounds keep installs on versions that were tested (torch 2.15, torchaudio 2.11).
 dependencies = [
-    "praat-parselmouth>=0.4.3",
-    "faster-whisper>=1.0",
-    "torch>=2.1",
-    "torchaudio>=2.1",
-    "numpy>=1.24",
-    "pyphen>=0.14",
-    "cmudict>=1.0",
+    "praat-parselmouth>=0.4.3,<0.5",
+    "faster-whisper>=1.0,<2",
+    "torch>=2.1,<2.16",
+    "torchaudio>=2.1,<2.12",
+    "numpy>=1.24,<3",
+    "pyphen>=0.14,<1",
+    "cmudict>=1.0,<2",
 ]
 
 [project.optional-dependencies]
