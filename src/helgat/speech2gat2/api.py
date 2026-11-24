@@ -82,6 +82,7 @@ class Transcript:
     speaker_f0_hz: float  # the speaker's median F0 over the whole recording
     thresholds: dict[str, float]
     weights: dict[str, float]
+    asr_confidence: float | None = None  # mean word probability from speech recognition (0-1)
 
     def __str__(self) -> str:
         return self.text
@@ -153,9 +154,11 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
     Parameters
     ----------
     audio
-        A path to an audio file (WAV directly; other formats such as MP3 or M4A
-        through ffmpeg), a NumPy array of samples (then `sample_rate` is
-        required), or a `parselmouth.Sound`.
+        A path to an audio file (WAV directly; other formats such as MP3, M4A,
+        FLAC or OGG need ffmpeg), a NumPy array of samples (then `sample_rate`
+        is required; floats are expected in [-1, 1], integer arrays are scaled
+        from their type's full range), or a `parselmouth.Sound`. Every input is
+        mixed to mono and resampled to 16 kHz the same way.
     start, end
         Optional window in seconds. Only this part of the audio is transcribed;
         all times in the result are still seconds in the source audio. `end`
@@ -180,8 +183,17 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
     FileNotFoundError
         The audio file doesn't exist.
     ValueError
-        Invalid window, missing `sample_rate`, no voiced speech, or no words
-        recognised.
+        Invalid window, missing `sample_rate`, a file that can't be decoded, no
+        voiced speech, or no words recognised (tones, noise and music are
+        dropped as non-speech).
+    RuntimeError
+        ffmpeg is needed for a non-WAV file but isn't installed.
+
+    Warns
+    -----
+    UserWarning
+        Speech recognition is unsure (mean word probability below 0.6), e.g. for
+        non-English or very unclear speech. The draft is then unreliable.
     """
     snd, base = _load(audio, sample_rate)
     total = snd.duration
@@ -202,10 +214,14 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
             speaker_range = (float(ref.lo), float(ref.hi))
         snd = snd.extract_part(from_time=t0, to_time=t1, preserve_times=False)
 
+    meta: dict = {}
     words, pitch, intensity, f0_ref = engine.analyze(snd, WHISPER_MODEL, LANGUAGE, progress or engine._noop,
-                                                     f0_ref=f0_whole, cpu_threads=cpu_threads)
+                                                     meta=meta, f0_ref=f0_whole, cpu_threads=cpu_threads)
     g = rules.draft(words, pitch, intensity, f0_ref, speaker_range)
-    return _build(g, words, f0_ref, base + t0, base + t1)
+    t = _build(g, words, f0_ref, base + t0, base + t1)
+    c = meta.get("asr_confidence")
+    t.asr_confidence = None if c is None else round(float(c), 3)
+    return t
 
 
 def _load(audio, sample_rate: int | None) -> tuple[parselmouth.Sound, float]:
@@ -216,17 +232,23 @@ def _load(audio, sample_rate: int | None) -> tuple[parselmouth.Sound, float]:
             raise FileNotFoundError(f"audio file not found: {path}")
         return engine.load_sound(path), 0.0
     if isinstance(audio, parselmouth.Sound):
-        mono = audio.convert_to_mono() if audio.n_channels > 1 else audio
-        return parselmouth.Sound(mono.values.copy(), sampling_frequency=mono.sampling_frequency), float(audio.xmin)
+        return engine.to_mono16k(audio), float(audio.xmin)
     if isinstance(audio, np.ndarray):
         if sample_rate is None:
             raise ValueError("sample_rate is required when audio is a NumPy array")
-        x = np.asarray(audio, dtype=np.float64)
+        x = np.asarray(audio)
+        if np.issubdtype(x.dtype, np.unsignedinteger):    # e.g. uint8 PCM: centred on half the range
+            half = (np.iinfo(x.dtype).max + 1) / 2
+            x = (x.astype(np.float64) - half) / half
+        elif np.issubdtype(x.dtype, np.integer):          # int16 / int32 PCM
+            x = x.astype(np.float64) / (np.iinfo(x.dtype).max + 1)
+        else:
+            x = x.astype(np.float64)
         if x.ndim == 2:  # (samples, channels) or (channels, samples)
             x = x.mean(axis=1) if x.shape[0] > x.shape[1] else x.mean(axis=0)
         elif x.ndim != 1:
             raise ValueError(f"expected a 1-D or 2-D array, got shape {x.shape}")
-        return parselmouth.Sound(x, sampling_frequency=float(sample_rate)), 0.0
+        return engine.to_mono16k(parselmouth.Sound(x, sampling_frequency=float(sample_rate))), 0.0
     raise TypeError(f"unsupported audio type: {type(audio).__name__}")
 
 

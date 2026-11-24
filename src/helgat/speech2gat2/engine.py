@@ -14,7 +14,12 @@ Copied verbatim from the reference implementation; see METHOD.md for every param
 
 from __future__ import annotations
 
+import logging
 import os
+import shutil
+import subprocess
+import tempfile
+import warnings
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +59,36 @@ class Word:
 
 
 _MODELS: dict = {}
+LOG = logging.getLogger("helgat")
+TARGET_SR = 16000        # every input is resampled to this rate, the same way (see to_mono16k)
+ALIGN_CHUNK = 30.0       # s; forced alignment runs on pieces of at most about this length
+ALIGN_WHOLE_UP_TO = 45.0  # s; shorter audio is aligned in one piece
+NO_SPEECH = 0.6          # drop a recognised segment if Whisper's no-speech probability is above this ...
+NO_SPEECH_WORD_P = 0.3   # ... and its mean word probability is below this (tones, noise)
+LOW_CONFIDENCE = 0.6     # warn when the mean word probability of the whole result is below this
+SEED = 0                 # fixed seed for Whisper's sampling fallback, so repeated runs agree
+
+
+def to_mono16k(snd: parselmouth.Sound) -> parselmouth.Sound:
+    """The single path every input takes: mix to mono, resample to 16 kHz with Praat, start at time 0."""
+    if snd.n_channels > 1:
+        snd = snd.convert_to_mono()
+    if abs(snd.sampling_frequency - TARGET_SR) > 1e-6:
+        snd = snd.resample(TARGET_SR)
+    return parselmouth.Sound(np.asarray(snd.values, dtype=np.float64).copy(), sampling_frequency=TARGET_SR)
+
+
+def _model_cached(kind: str, name: str) -> bool:
+    try:
+        if kind == "whisper":
+            from huggingface_hub import try_to_load_from_cache
+
+            return isinstance(try_to_load_from_cache(f"Systran/faster-whisper-{name}", "model.bin"), str)
+        import torch
+
+        return (Path(torch.hub.get_dir()) / "checkpoints" / "model.pt").exists()
+    except Exception:
+        return True  # don't warn if we can't tell
 
 
 def _noop(*args, **kwargs):
@@ -73,21 +108,41 @@ def recognize_words(snd: parselmouth.Sound, model_name: str, lang: str | None,
     key = (model_name, threads)
     if key not in _MODELS:
         progress("load_asr", detail=f"Whisper {model_name}")
+        if not _model_cached("whisper", model_name):
+            LOG.warning("helgat: downloading the speech recogniser (Whisper %s, about 145 MB); first use only",
+                        model_name)
         _MODELS[key] = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=threads)
     progress("transcribe", 0.0)
     # pass raw 16 kHz samples, so faster-whisper never has to decode the file itself
-    audio = snd.resample(16000).values[0].astype(np.float32)
+    audio = to_mono16k(snd).values[0].astype(np.float32)
+    try:  # Whisper falls back to random sampling when greedy decoding fails; a fixed seed keeps runs identical
+        import ctranslate2
+
+        ctranslate2.set_random_seed(SEED)
+    except Exception:
+        pass
     segments, info = _MODELS[key].transcribe(audio, language=lang, word_timestamps=True)
     if meta is not None:
         meta["language"] = info.language  # detected when lang is None
-    words = []
+    words, probs, dropped = [], [], 0
     for seg in segments:  # lazy generator: each segment is decoded as we iterate
-        for w in seg.words or []:
-            text = w.word.strip()
-            if text:
-                words.append(Word(text, float(w.start), float(w.end)))
+        seg_words = [w for w in (seg.words or []) if w.word.strip()]
+        mean_p = float(np.mean([w.probability for w in seg_words])) if seg_words else 0.0
+        if seg.no_speech_prob > NO_SPEECH and mean_p < NO_SPEECH_WORD_P:
+            dropped += 1  # a tone, noise or music "recognised" as a word or two
+            continue
+        for w in seg_words:
+            words.append(Word(w.word.strip(), float(w.start), float(w.end)))
+            probs.append(float(w.probability))
         progress("transcribe", min(1.0, seg.end / max(snd.duration, 1e-6)),
                  detail=f"{len(words)} words so far")
+    confidence = float(np.mean(probs)) if probs else None
+    if meta is not None:
+        meta["asr_confidence"] = confidence
+        meta["dropped_segments"] = dropped
+    if confidence is not None and confidence < LOW_CONFIDENCE:
+        warnings.warn(f"speech recognition is unsure (mean word probability {confidence:.2f}): the audio may "
+                      "not be clear English speech, so the GAT 2 draft is unreliable", UserWarning, stacklevel=3)
     return words
 
 
@@ -107,22 +162,33 @@ def align(snd: parselmouth.Sound, words: list[Word], progress=_noop) -> None:
 
     if "mms" not in _MODELS:
         progress("load_aligner", detail="MMS forced aligner")
+        if not _model_cached("mms", ""):
+            LOG.warning("helgat: downloading the forced aligner (Meta MMS, about 1.2 GB, licence CC BY-NC 4.0); "
+                        "first use only")
         _MODELS["mms"] = (MMS_FA.get_model(with_star=False).eval(),
                           MMS_FA.get_tokenizer(), MMS_FA.get_aligner())
     model, tokenizer, aligner = _MODELS["mms"]
     progress("align", detail=f"{len(words)} words")
 
-    idx = [i for i, w in enumerate(words) if _romanize(w.text)]
-    if not idx:
-        return
-    audio = torch.from_numpy(snd.resample(16000).values[0].astype(np.float32))[None]
-    with torch.inference_mode():
-        emission, _ = model(audio)
-    spans = aligner(emission[0], tokenizer([_romanize(words[i].text) for i in idx]))
-    sec_per_frame = audio.shape[1] / emission.shape[1] / 16000
-    for i, sp in zip(idx, spans):
-        words[i].start = sp[0].start * sec_per_frame
-        words[i].end = sp[-1].end * sec_per_frame
+    snd16 = to_mono16k(snd)
+    samples = snd16.values[0].astype(np.float32)
+    # The aligner's memory grows quickly with length, so long audio is aligned in pieces of about
+    # ALIGN_CHUNK seconds, cut in the widest gaps between recognised words.
+    for t0, t1, idx in _align_chunks(words, snd16.duration):
+        idx = [i for i in idx if _romanize(words[i].text)]
+        if not idx:
+            continue
+        audio = torch.from_numpy(samples[int(round(t0 * TARGET_SR)):int(round(t1 * TARGET_SR))])[None]
+        try:
+            with torch.inference_mode():
+                emission, _ = model(audio)
+            spans = aligner(emission[0], tokenizer([_romanize(words[i].text) for i in idx]))
+        except Exception:  # e.g. more letters than audio frames: keep Whisper's times for this piece
+            continue
+        sec_per_frame = audio.shape[1] / emission.shape[1] / TARGET_SR
+        for i, sp in zip(idx, spans):
+            words[i].start = t0 + sp[0].start * sec_per_frame
+            words[i].end = t0 + sp[-1].end * sec_per_frame
 
     # CTC marks short spikes, not full extents: close small gaps between words,
     # and extend the edges of the utterance to where the sound actually is.
@@ -142,8 +208,9 @@ def align(snd: parselmouth.Sound, words: list[Word], progress=_noop) -> None:
     # The aligner sometimes stretches a word across a pause (and onto the next
     # word's onset). Cut words at internal silences and give the sound on the
     # far side of the silence to the neighbouring word.
+    silences = find_silences(inten, 0.15)
     for k, w in enumerate(words):
-        inside = [(a, b) for a, b in find_silences(inten, 0.15) if a > w.start + 0.03 and b < w.end - 0.01]
+        inside = [(a, b) for a, b in silences if a > w.start + 0.03 and b < w.end - 0.01]
         if not inside:
             continue
         a, b = max(inside, key=lambda s: s[1] - s[0])
@@ -155,6 +222,28 @@ def align(snd: parselmouth.Sound, words: list[Word], progress=_noop) -> None:
             w.start = b
             if k > 0 and words[k - 1].end > a:
                 words[k - 1].end = a
+
+
+def _align_chunks(words: list[Word], duration: float) -> list[tuple[float, float, list[int]]]:
+    """[(start, end, word indices)]: one piece for short audio, else pieces of at most about
+    ALIGN_CHUNK s, each cut in the middle of the widest gap between words in its second half."""
+    if duration <= ALIGN_WHOLE_UP_TO or len(words) < 2:
+        return [(0.0, duration, list(range(len(words))))]
+    groups, cur = [], [0]
+    for i in range(1, len(words)):
+        if words[i].end - words[cur[0]].start > ALIGN_CHUNK and len(cur) > 1:
+            half = cur[len(cur) // 2:]          # cut in the second half, at the widest gap
+            k = max(half[:-1] or half, key=lambda j: words[j + 1].start - words[j].end)
+            groups.append(cur[:cur.index(k) + 1])
+            cur = cur[cur.index(k) + 1:]
+        cur.append(i)
+    groups.append(cur)
+    out, prev_cut = [], 0.0
+    for g, nxt in zip(groups, groups[1:] + [None]):
+        cut = duration if nxt is None else (words[g[-1]].end + words[nxt[0]].start) / 2
+        out.append((prev_cut, cut, g))
+        prev_cut = cut
+    return out
 
 
 def find_silences(intensity, min_dur: float = 0.13) -> list[tuple[float, float]]:
@@ -250,17 +339,29 @@ def score(syls: list[Syllable]) -> None:
 
 
 def load_sound(path: Path) -> parselmouth.Sound:
-    """Read any audio format (mp3, m4a, ...) via ffmpeg -> 16 kHz mono wav."""
-    import subprocess
-    import tempfile
-
-    if path.suffix.lower() == ".wav":
-        return parselmouth.Sound(str(path)).convert_to_mono()
+    """Read an audio file as 16 kHz mono. WAV is read directly; anything else (mp3, m4a, flac, ogg, ...)
+    is decoded by ffmpeg at its native rate. Both then go through to_mono16k, so the file format
+    doesn't change the result (beyond what lossy compression itself changes)."""
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"audio file not found: {path}")
+    if path.suffix.lower() in (".wav", ".wave"):
+        try:
+            return to_mono16k(parselmouth.Sound(str(path)))
+        except parselmouth.PraatError as e:
+            raise ValueError(f"couldn't read {path.name} as a WAV file: {str(e).strip().splitlines()[0]}") from None
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError(f"reading {path.suffix or 'this'} files needs ffmpeg (https://ffmpeg.org), which wasn't "
+                           "found on the PATH. Install it, or convert the audio to WAV.")
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "audio.wav"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path),
-                        "-ac", "1", "-ar", "16000", str(wav)], check=True)
-        return parselmouth.Sound(str(wav))
+        # decode at the native rate and channel count; to_mono16k then does exactly what it does for WAV
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), "-c:a", "pcm_f32le", str(wav)],
+                           capture_output=True, text=True)
+        if r.returncode != 0 or not wav.exists():
+            msg = (r.stderr.strip().splitlines() or ["ffmpeg failed"])[-1]
+            raise ValueError(f"couldn't decode {path.name} as audio: {msg}")
+        return to_mono16k(parselmouth.Sound(str(wav)))
 
 
 def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "en",
@@ -274,6 +375,7 @@ def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "
     progress(step, frac=None, detail=None) is called as work proceeds; step is one of
     load_asr, transcribe, load_aligner, align, acoustics, syllables.
     """
+    snd = to_mono16k(snd)  # the same path for every input
     progress("acoustics", detail="pitch and loudness")
     pitch = snd.to_pitch_ac(time_step=0.01, pitch_floor=60, pitch_ceiling=500)
     intensity = snd.to_intensity(minimum_pitch=100, time_step=0.005)
@@ -286,7 +388,8 @@ def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "
 
     words = recognize_words(snd, model, lang, progress, meta, cpu_threads)
     if not words:
-        raise ValueError("No words recognised.")
+        raise ValueError("No words recognised: the audio doesn't seem to contain clear speech "
+                         "(tones, noise and music are ignored).")
     align(snd, words, progress)
     for k, w in enumerate(words):
         w.syllables = syllables_for_word(w, intensity, pitch)

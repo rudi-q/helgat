@@ -22,7 +22,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--explain", action="store_true", help="print the measurement behind every symbol")
     args = ap.parse_args(argv)
 
-    t = transcribe(args.audio, start=args.start, end=args.end)
+    try:
+        t = transcribe(args.audio, start=args.start, end=args.end)
+    except (FileNotFoundError, ValueError, RuntimeError) as e:
+        print(f"speech2gat2: error: {e}", file=sys.stderr)
+        raise SystemExit(2) from None
     if args.explain:
         t.explain()
     else:
