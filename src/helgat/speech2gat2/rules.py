@@ -32,6 +32,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import contour
+
 THRESHOLDS = {
     "min_silence": 0.13,     # s; shorter silences are treated as stop closures
     # boundary settings tuned on 6 Santa Barbara Corpus recordings (held-out check: 5 others)
@@ -48,7 +50,9 @@ THRESHOLDS = {
     "level": 1.5,            # st; final movement smaller than this = level (-)
     "rise_high": 3.5,        # st; rise at least this big ...
     "high_end": 0.40,        # ... ending above this share of the range = ?
-    "low_end": 0.20,         # fall ending below this share of the range = .
+    "low_end": 0.10,         # a fall ending at or below this share of the range is always . (falling low)
+    "declination": 0.0,      # declination correction of accent scores (0 = off; tested, didn't help)
+    "final_confidence": 0.55,  # final-pitch classifier probability below this = uncertain
     "jump": 6.0,             # st; step between neighbouring syllables = ↑ / ↓
     "accent_margin": 0.30,   # z; top syllable must beat the runner-up by this
 }
@@ -234,6 +238,57 @@ def final_segment(track: "Track", phrase_start: float, phrase_end: float, window
     return st[keep], float(t[keep][0])
 
 
+def accent_scores(syls, f0_sd: float) -> dict:
+    """Prominence of each syllable in a phrase, corrected for declination.
+
+    Pitch tends to drift down over a phrase, which makes early syllables look more prominent.
+    A line is fitted to the syllables' F0 maxima over time (Theil-Sen, robust to the accent
+    itself); if it falls, its trend is removed from the F0 part of the prominence score
+    (weight WEIGHTS['f0'] from the engine), scaled by `declination`. Returns {id(syllable): score}.
+    """
+    from .engine import WEIGHTS
+
+    base = {id(s): float(np.nan_to_num(s.prominence, nan=-9.0)) for _, _, s in syls}
+    k = THRESHOLDS["declination"]
+    pts = [(s.peak, s.f0_st) for _, _, s in syls if np.isfinite(s.f0_st)]
+    if k <= 0 or len(pts) < 3 or f0_sd <= 0:
+        return base
+    t = np.array([p[0] for p in pts]); f = np.array([p[1] for p in pts])
+    slopes = [(f[j] - f[i]) / (t[j] - t[i]) for i in range(len(t)) for j in range(i + 1, len(t)) if t[j] > t[i]]
+    slope = min(float(np.median(slopes)), 0.0) if slopes else 0.0
+    if slope == 0.0:
+        return base
+    tm = float(np.mean(t))
+    for _, _, s in syls:
+        if np.isfinite(s.f0_st):
+            base[id(s)] -= k * WEIGHTS["f0"] * slope * (s.peak - tm) / f0_sd
+    return base
+
+
+def final_symbol(d: float, h: float, track, intensity, words, t0: float, t1: float) -> tuple[str, str, float]:
+    """GAT 2 final symbol for a phrase ending. Returns (symbol, how it was decided, confidence).
+
+    Pitch decides the clear cases: a clear high rise (>= rise_high st, ending at >= high_end of the
+    speaker's range) is '?', and a fall ending at the bottom (<= low_end of the range) is '.'.
+    Otherwise the contour classifier (contour.py) decides final / continuing / appeal from pitch,
+    timing and loudness, and the symbol follows both the class and the measured direction, so it
+    keeps its GAT 2 meaning: a 'final' fall that doesn't reach the bottom is ';', an 'appeal' that
+    doesn't fall is '?', and anything that neither rises nor falls by `level` st is '-'.
+    """
+    T = THRESHOLDS
+    rising, falling = d >= T["level"], d <= -T["level"]
+    if d >= T["rise_high"] and h >= T["high_end"]:
+        return "?", "clear high rise", 1.0
+    if falling and h <= T["low_end"]:
+        return ".", "clear fall to the bottom of the range", 1.0
+    cls, p = contour.classify(contour.features(track, intensity, words, t0, t1, final_movement))
+    if cls == "appeal" and not falling:
+        sym = "?"
+    else:
+        sym = "," if rising else ";" if falling else "-"
+    return sym, f"classified as {cls}", p
+
+
 def final_movement(seg: np.ndarray, edge: int = 3) -> tuple[float, float]:
     """(change in st, end value) of the final pitch movement.
 
@@ -304,6 +359,10 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
                 gap[i] += b - a
                 break
 
+    # spread of syllable F0 maxima in the clip: the scale of the F0 part of the prominence score
+    f0s = np.array([s.f0_st for w in words for s in w.syllables], float)
+    f0_sd = float(np.nanstd(f0s)) if np.isfinite(f0s).sum() > 1 else 0.0
+
     # -- 2. phrase boundaries
     all_durs = [s.duration for w in words for s in w.syllables]
     med_dur = float(np.median(all_durs)) if all_durs else 0.2
@@ -345,12 +404,13 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
         line = Line(t0=words[ids[0]].start, t1=words[ids[-1]].end)
         syls = [(i, j, s) for i in ids for j, s in enumerate(words[i].syllables)]
 
-        # focus accent: most prominent syllable in the phrase
+        # focus accent: most prominent syllable in the phrase (corrected for declination)
         acc = None
         if syls:
-            ranked = sorted(syls, key=lambda x: -np.nan_to_num(x[2].prominence, nan=-9))
+            adj = accent_scores(syls, f0_sd)
+            ranked = sorted(syls, key=lambda x: -adj[id(x[2])])
             top = ranked[0]
-            margin = (float(np.nan_to_num(top[2].prominence - ranked[1][2].prominence, nan=0.0))
+            margin = (float(np.nan_to_num(adj[id(top[2])] - adj[id(ranked[1][2])], nan=0.0))
                       if len(ranked) > 1 else 9.0)  # NaN = can't tell = uncertain
             acc = (top[0], top[1], margin)
 
@@ -403,30 +463,13 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
         if len(seg) >= 4:
             d, b = final_movement(seg)
             h = track.height(b)
-            if d >= T["rise_high"] and h >= T["high_end"]:
-                sym = "?"
-            elif d >= T["level"]:
-                sym = ","
-            elif d > -T["level"]:
-                sym = "-"
-            elif h > T["low_end"]:
-                sym = ";"
-            else:
-                sym = "."
+            sym, how, p = final_symbol(d, h, track, intensity, words, words[ids[0]].start, last_w.end)
             names = {"?": "rising high", ",": "rising to mid", "-": "level", ";": "falling to mid",
                      ".": "falling low"}
-            # only the thresholds that could flip THIS decision count as "near"
-            near = abs(abs(d) - T["level"]) < 0.7  # level vs. rise/fall
-            if d >= T["level"]:  # ? vs ,
-                near |= (abs(d - T["rise_high"]) < 0.7 and h >= T["high_end"] - 0.08) or \
-                        (d >= T["rise_high"] and abs(h - T["high_end"]) < 0.08)
-            elif d <= -T["level"]:  # ; vs .
-                near |= abs(h - T["low_end"]) < 0.08
             few = len(seg) < 6
             why = (f"final pitch {names[sym]}: {'rose' if d > 0 else 'fell'} {abs(d):.1f} st towards the end "
-                   f"of the phrase, ending at {round(h * 100)}% of the speaker's range")
-            unsure = (["close to a category threshold"] if near else []) + \
-                     ([f"only {len(seg)} pitch frames"] if few else [])
+                   f"of the phrase, ending at {round(h * 100)}% of the speaker's range ({how})")
+            unsure = ([f"classifier only {p:.0%} sure"] if p < T["final_confidence"] else []) +                      ([f"only {len(seg)} pitch frames"] if few else [])
             if unsure:
                 why += "; uncertain: " + ", ".join(unsure)
             line.tokens.append(Token(sym, "final", why, bool(unsure), t_from, last_w.end))
