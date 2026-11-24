@@ -2,6 +2,8 @@
 
 ## Unreleased (0.4.0.dev0)
 
+- **Final pitch:** pitch decides clear cases (a clear high rise → `?`, a fall to the bottom 10 % of the range → `.`); a small logistic-regression classifier (15 acoustic features, trained on Santa Barbara Corpus recordings, no text features) decides the rest. Held-out agreement: Santa Barbara κ 0.14 → 0.17; human GAT 2 sample, 5 categories, κ −0.03 → 0.19.
+- **Accents:** optional declination correction (`THRESHOLDS['declination']`, off by default; it didn't help in tests).
 - **Licence:** GPL-3.0-or-later (`LICENSE`), with `NOTICE.md` on the runtime models: the MMS forced aligner is CC BY-NC 4.0, so helgat may only be used non-commercially.
 - **One input path:** every input (WAV, other formats via ffmpeg, NumPy arrays, Praat sounds) is mixed to mono and resampled to 16 kHz the same way; a WAV and a lossless FLAC of the same audio now give identical results.
 - **Integer arrays** (e.g. int16 PCM) are scaled from their type's full range instead of being misread.

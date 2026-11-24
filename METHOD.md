@@ -22,7 +22,7 @@ Technical description of the automatic GAT 2 engine in this package (`src/helgat
 
 ## 1. In one paragraph
 
-The engine is a **rule-based (knowledge-based) acoustic-phonetic pipeline** that turns a recording into a draft of a **basic-level GAT 2** transcript. Neural models are used only for the **word layer**: Whisper recognizes the words and Meta's MMS aligner finds when each word starts and ends. Everything **prosodic** is measured with classic signal processing in Praat (pitch, intensity, duration, silences) and converted into GAT 2 symbols by **hand-set thresholds**. Nothing about prosody is learned from data. Every symbol in the output carries the measurement that produced it and a flag when the decision is uncertain.
+The engine is a **rule-based (knowledge-based) acoustic-phonetic pipeline** that turns a recording into a draft of a **basic-level GAT 2** transcript. Neural models are used only for the **word layer**: Whisper recognizes the words and Meta's MMS aligner finds when each word starts and ends. Everything **prosodic** is measured with classic signal processing in Praat (pitch, intensity, duration, silences) and converted into GAT 2 symbols by **thresholds**, most of them hand-set, some tuned on recordings of the Santa Barbara Corpus. The one learned component is a **small final-pitch classifier** (a logistic regression on 15 acoustic features), which decides only the phrase endings that pitch alone leaves ambiguous. Every symbol in the output carries the measurement that produced it and a flag when the decision is uncertain.
 
 **Short label:** *rule-based automatic GAT 2 from acoustic measurements.* It is **not** wavelet-based (see [§11](#11-alternatives)).
 
@@ -31,7 +31,7 @@ The engine is a **rule-based (knowledge-based) acoustic-phonetic pipeline** that
 | Property | Value |
 |---|---|
 | Type | Rule-based / heuristic (knowledge-based) |
-| Learning | Unsupervised: no labelled training data, nothing trained on GAT 2 or ToBI |
+| Learning | Unsupervised, except the final-pitch classifier: supervised, trained on 1,309 phrase ends from 6 Santa Barbara Corpus recordings (no GAT 2 data) |
 | Determinism | The same input gives the same output: Whisper's sampling fallback runs with a fixed seed (since 0.4.0). Lossy versions of a recording (MP3, OGG) can give slightly different symbols than the WAV, because compression changes the audio |
 | Normalization | Prominence: z-scores within the utterance. Pitch: semitones relative to the speaker's median F0. Pitch height: position within the speaker's range in the clip |
 | Thresholds | Phrase-boundary and final-pitch settings **tuned on 6 recordings of the Santa Barbara Corpus** and checked on 5 others (0.3.0); all other thresholds are hand-set starting values. Accuracy is limited: see §9 |
@@ -120,21 +120,19 @@ All thresholds are in the `THRESHOLDS` dictionary in `rules.py` (also available 
 |---|---|---|
 | **New line** (intonation phrase boundary after a word) | A pause ≥ 1.5 s. Otherwise a cue score ≥ 1.0, adding up: a shorter pause +0.6; final syllable ≥ 1.4 × the clip's median syllable duration +0.7; pitch reset ≥ 3 st (mean of the first 3 voiced frames of the next word minus the last 3 of this word, each within 0.15 s of the boundary) +0.7; punctuation from speech recognition after the word +1.2. So a pause alone no longer ends a phrase, while recognised punctuation alone does | The pause is < 2.0 s, or the cue score is < 1.5 |
 | `akZENT` focus accent | The word containing the most prominent syllable of the phrase (one per phrase). CAPS go on that word's **lexically stressed syllable**, looked up in the CMU Pronouncing Dictionary (first pronunciation listed; primary stress). The written word is split into that many syllables with `pyphen` en_US hyphenation or a vowel-group split. Words not in the dictionary fall back to the acoustically most prominent syllable | Its lead over the next syllable is < 0.30 z, or no written split has the right number of syllables |
-| `?` rising high | Final rise ≥ 3.5 st **and** the end is at ≥ 40 % of the speaker's range | Close to a threshold (below) |
-| `,` rising to mid | Rise ≥ 1.5 st (and not `?`) | Close to a threshold |
-| `-` level | Change between −1.5 and +1.5 st | Close to a threshold |
-| `;` falling to mid | Fall ≥ 1.5 st, end above 20 % of the range | Close to a threshold |
-| `.` falling low | Fall ≥ 1.5 st, end at or below 20 % of the range | Close to a threshold |
+| `?` rising high | A clear high rise (≥ 3.5 st, ending at ≥ 40 % of the speaker's range), or an ending the classifier reads as an appeal where the pitch doesn't fall | The classifier decided and was < 55 % sure, or < 6 pitch frames |
+| `,` rising to mid | A rise ≥ 1.5 st that isn't `?` | As above |
+| `-` level | Change between −1.5 and +1.5 st | As above |
+| `;` falling to mid | Any other fall ≥ 1.5 st | As above |
+| `.` falling low | A fall ≥ 1.5 st ending at ≤ 10 % of the range | As above |
 | `(.)` `(-)` `(--)` `(---)` `(1.4)` | Measured pause: < 0.2 s · 0.2–0.5 s · 0.5–0.8 s · 0.8–1.0 s · > 1.0 s written as measured | Micropause (< 0.2 s) |
 | `↑` / `↓` before the accented word | Only the focus-accented word can carry one: the median F0 of its first syllable differs by ≥ 6 st from the previous syllable's (syllables with ≥ 3 voiced frames, within the phrase) | The step is < 8 st |
 
 **Final pitch, in detail.** It is measured over the last 0.5 s of voiced speech in the phrase (cleaned F0, semitones). *End* = median of the last 3 frames. The movement is measured from its turning point: *fall* = end minus the 95th percentile of the frames before the end, *rise* = end minus their 5th percentile, and whichever is larger in size is the *change*. *Height* = position of the end in the speaker's range. With fewer than 4 frames, `-` is written as a placeholder and flagged. (Until 0.2.0 the change was the difference between the medians of the first and last fifth of the final syllable, which caught only about 58 % of a real movement.)
 
-**"Close to a threshold"** means any of the following:
-- The change is within 0.7 st of ±1.5 st.
-- For rises: the change is within 0.7 st of 3.5 st (when the end is high enough for that to matter), or the end height is within 0.08 of 40 %.
-- For falls: the end height is within 0.08 of 20 %.
-- There are fewer than 6 frames.
+**Final pitch, the decision (0.4.0).** Pitch decides the clear cases: a clear high rise is `?`, a fall of at least 1.5 st ending in the bottom 10 % of the speaker's range is `.`. Every other ending goes to a small classifier: a multinomial logistic regression that predicts *final / continuing / appeal* from 15 acoustic features (final change over the last 0.5 s, rise and fall separately, change over the last 0.2 s, slopes over 0.2 s and 0.5 s, end height in the range, end value, end minus the phrase median, phrase maximum height, number of voiced frames, unvoiced tail before the phrase end, loudness drop over the last 0.2 s, phrase duration, last-syllable duration). It was trained on 1,309 phrase ends from 6 Santa Barbara Corpus recordings (classes from the corpus's end marks) and is stored as plain numbers in `contour.py`. The symbol then follows the class and the measured direction: appeal and not falling → `?`; otherwise a rise ≥ 1.5 st → `,`, a fall ≥ 1.5 st → `;`, else `-`. So `.` always means a fall to the bottom of the range, as in GAT 2. The classifier deliberately uses no text: recognised punctuation would raise agreement with the corpus but describes grammar, not pitch. Each final symbol's reason says how it was decided ("clear high rise", "clear fall to the bottom of the range" or "classified as …").
+
+**Uncertain** final symbols: the classifier decided and was less than 55 % sure, or there were fewer than 6 pitch frames. Endings decided by clear pitch are never flagged.
 
 **Pauses and lines.** Only a pause ≥ 1.5 s always ends a phrase; shorter pauses stay inside the line (`(.)`, `(-)`, `(--)`, `(---)`) unless other cues add up to a boundary. Pauses between phrases get their own line.
 
@@ -193,6 +191,7 @@ The engine was built in iterations, each tested on clips with a known answer:
    - **Problem:** every pause ≥ 0.2 s started a new line, so conversation was over-split (boundary precision 42 % against GAT 2). **Fix:** a pause is now one weighted cue; the weights were tuned on 6 Santa Barbara recordings. On 5 held-out recordings boundary agreement rose from κ 0.57 to 0.66 (F1 0.63 → 0.72).
    - **Problem:** final pitch was measured inside the last syllable only and caught about 58 % of a movement. **Fix:** measure over the last 0.5 s, from the turning point to the end, with thresholds tuned on the same 6 recordings. On held-out data this changed little (κ 0.10 → 0.14): final pitch remains the weakest part.
    - **New option:** `cpu_threads` for speech recognition (a small speed gain; recognition isn't the slowest step).
+10. **Version 0.4.0, final pitch.** Threshold tuning alone barely helped on real speech. A feature analysis on 2,331 phrase ends showed why: pitch separates the end classes only weakly in conversation (a pitch-only classifier reached held-out κ 0.12; adding timing and loudness, 0.22). So pitch now decides the clear cases and a small classifier the ambiguous ones; a classifier on its own never wrote `?`, even for a 10-semitone rise. Declination correction for accents and re-weighting the prominence score were tested too and didn't improve both the controlled and the real-speech checks, so they aren't used (declination correction exists as an option, switched off).
 
 ## 9. Testing so far
 
@@ -218,7 +217,7 @@ These synthetic clips were used during development and are no longer bundled. Th
 | Phrase boundaries | 0.32 | 0.66 | 0.83 |
 | Pauses | 0.36 | 0.53 | 0.84 |
 | Focus accents | 0.19 | not marked in the corpus | |
-| Final pitch | ≈ 0 (chance) | 0.14 (rising / continuing / final) | 0.74 |
+| Final pitch | 0.19 (5 categories, 37 % correct, n = 19) | 0.17 (rising / continuing / final) | 0.74 |
 
 The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against GAT 2 on a shared excerpt. Clear single-speaker speech scores better than conversation. The full benchmark reports are not part of this repository.
 
@@ -226,7 +225,7 @@ The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against G
 
 ## 10. Known limitations
 
-- **Accuracy is limited** (see [§9](#9-testing-so-far)): phrase boundaries and pauses agree moderately with human transcribers, focus accents weakly, and final pitch hardly better than chance.
+- **Accuracy is limited** (see [§9](#9-testing-so-far)): phrase boundaries and pauses agree moderately with human transcribers, focus accents weakly, and final pitch only weakly (κ 0.17–0.19). Near-level endings (within ±1 st) are usually written as falls. On controlled clips, falls ≥ 2 st and rises ≥ 6 st always get the right direction, and rises ≥ 6 st are `?`.
 - Prominence uses F0 **height**, not the shape of the pitch movement. There is no correction for declination (pitch drifting down over a phrase favours early words) or for phrase-final lengthening (favours last words).
 - Syllables are acoustic (intensity peaks), so the count can be wrong; "didn't" often gets two.
 - Which **word** carries the accent is decided acoustically; which **syllable** gets the capitals comes from the dictionary. A deliberately shifted stress ("I said EXport, not IMport") would therefore be written on the dictionary syllable. Splitting the written word still relies on hyphenation, which isn't the same as syllabification.
@@ -243,7 +242,7 @@ The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against G
 |---|---|---|
 | **Rule-based** (this engine) | — | Hand-set thresholds on Praat measurements |
 | **Wavelet-based** | Suni, Šimko, Aalto & Vainio (2017); the Wavelet Prosody Toolkit | Also unsupervised. Estimates prominences and boundaries from a multi-scale continuous wavelet transform of the prosodic signal (in the toolkit, a combination of F0, energy and duration). Evaluated on the Boston University Radio News corpus. Candidate replacement for the prominence score and the boundary rule; final pitch and pauses would stay rule-based, giving a hybrid |
-| **Supervised machine learning** | AuToBI (Rosenberg, 2010) | Classifiers trained on ToBI-labelled corpora. Outputs ToBI, not GAT 2 |
+| **Supervised machine learning** | AuToBI (Rosenberg, 2010) | Classifiers trained on ToBI-labelled corpora. Outputs ToBI, not GAT 2. helgat uses supervised learning only for ambiguous final pitch |
 | **End-to-end** | A speech LLM prompted to write GAT 2 | No explicit measurements, so the output can't be traced to evidence |
 
 ## 12. Reproducing it
@@ -269,7 +268,8 @@ The first run downloads Whisper `base.en` (~145 MB) and the MMS aligner (~1.2 GB
 | File | Contains |
 |---|---|
 | `engine.py` | `to_mono16k` (the one input path), `load_sound`, `recognize_words` (Whisper, non-speech filter, confidence), `align` (MMS in pieces via `_align_chunks`, plus word-edge fixes), `find_silences`, `find_nuclei`, `syllables_for_word`, `measure`, `score` (prominence), `analyze` (the whole acoustic pipeline), `WEIGHTS`, `MIN_DIP_DB` |
-| `rules.py` | `THRESHOLDS`, `Track` (F0 cleaning and speaker range), `ortho_syllables` (CAPS placement), `draft` (all GAT 2 rules), `to_text` |
+| `rules.py` | `THRESHOLDS`, `Track` (F0 cleaning and speaker range), `lexical_stress`, `spell_accent` (CAPS placement), `accent_scores`, `final_symbol`, `draft` (all GAT 2 rules), `to_text` |
+| `contour.py` | The final-pitch classifier: `features`, `classify`, and its coefficients (`FEATURES`, `MEAN`, `SCALE`, `WEIGHTS`) |
 | `api.py` | `transcribe` (input handling, the `start`/`end` window, times in source-audio seconds) and the result types `Transcript`, `Line`, `Symbol`, `WordInfo`, `SyllableInfo` |
 | `cli.py` | the `speech2gat2` command |
 
@@ -279,6 +279,7 @@ The first run downloads Whisper `base.en` (~145 MB) and the MMS aligner (~1.2 GB
 - Boersma, P., & Weenink, D. *Praat: doing phonetics by computer* [Computer software]. https://www.praat.org
 - Couper-Kuhlen, E., & Barth-Weingarten, D. (2011). A system for transcribing talk-in-interaction: GAT 2. *Gesprächsforschung, 12*, 1–51.
 - Carnegie Mellon University. *The CMU Pronouncing Dictionary* (version 0.7b) [Data set]. http://www.speech.cs.cmu.edu/cgi-bin/cmudict
+- Du Bois, J. W., et al. (2000–2005). *Santa Barbara Corpus of Spoken American English*, Parts 1–4. Linguistic Data Consortium.
 - de Jong, N. H., & Wempe, T. (2009). Praat script to detect syllable nuclei and measure speech rate automatically. *Behavior Research Methods, 41*(2), 385–390.
 - Jadoul, Y., Thompson, B., & de Boer, B. (2018). Introducing Parselmouth: A Python interface to Praat. *Journal of Phonetics, 71*, 1–15.
 - Pratap, V., et al. (2024). Scaling speech technology to 1,000+ languages. *Journal of Machine Learning Research, 25*.

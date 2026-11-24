@@ -46,7 +46,7 @@ print(t)
 | Phrase boundaries | κ 0.66 on held-out conversational recordings (Santa Barbara Corpus); 0.32 on a human GAT 2 transcript of a phone call |
 | Pauses | κ 0.53 (conversation); pauses shorter than about 0.2 s are usually missed |
 | Focus accents | κ 0.19 against a human GAT 2 transcript |
-| Final pitch `? , - ; .` | close to chance on real conversation |
+| Final pitch `? , - ; .` | weak: κ 0.17 on held-out conversation, 0.19 on the human GAT 2 transcript (5 categories). Clear cases are decided by pitch, the rest by a small classifier |
 
 So: **phrasing and pauses are usable with checking; treat accents and final pitch as rough guesses.** Clear single-speaker speech does better than conversation. Details in [`METHOD.md`](METHOD.md#9-testing-so-far).
 
@@ -151,11 +151,11 @@ Constants: `speech2gat2.THRESHOLDS` (all decision thresholds), `speech2gat2.WEIG
 |---|---|---|
 | new line | Intonation phrase boundary | A pause of at least 1.5 s, or a combination of cues: a shorter pause, final lengthening, a pitch reset and punctuation from speech recognition (weights tuned on real conversation) |
 | `akZENT` | Focus accent | The word with the most prominent syllable of each phrase; capitals on its dictionary-stressed syllable (CMU Pronouncing Dictionary) |
-| `?` | Final pitch rising high | A rise of at least 3.5 semitones ending in the top 60 % of the speaker's range |
+| `?` | Final pitch rising high | A rise of at least 3.5 semitones ending in the top 60 % of the speaker's range, or a rising/level ending the classifier reads as an appeal |
 | `,` | Rising to mid | A rise of at least 1.5 semitones |
 | `-` | Level | A change smaller than 1.5 semitones |
-| `;` | Falling to mid | A fall of at least 1.5 semitones ending above 20 % of the range |
-| `.` | Falling low | A fall of at least 1.5 semitones ending at or below 20 % of the range |
+| `;` | Falling to mid | Any other fall of at least 1.5 semitones |
+| `.` | Falling low | A fall of at least 1.5 semitones ending in the bottom 10 % of the speaker's range |
 | `(.)` `(-)` `(--)` `(---)` `(1.4)` | Pauses | Measured silence: under 0.2 s, 0.2–0.5 s, 0.5–0.8 s, 0.8–1.0 s, over 1.0 s (written as measured) |
 | `↑` `↓` | Pitch jump (a fine-transcript symbol) | A step of at least 6 semitones into the accented word |
 
@@ -185,7 +185,7 @@ Errors (missing or undecodable file, no speech, missing ffmpeg) are printed as o
 
 ## Limitations
 
-- **Limited accuracy,** especially for final pitch (about chance on real conversation) and focus accents (see [Status](#status)).
+- **Limited accuracy,** especially for final pitch (κ about 0.17–0.19; near-level endings are usually written as falls) and focus accents (see [Status](#status)).
 - **Scope:** single speaker, no overlapping talk, English only, clean recordings. Noise matters: even quiet background noise changes some decisions.
 - **Pauses** shorter than about 0.2 s are usually not detected, although silences from 0.13 s count in principle.
 - **Prominence** uses pitch height, not the shape of the pitch movement, and doesn't correct for declination or phrase-final lengthening; accents lean towards early words.
@@ -200,6 +200,7 @@ Errors (missing or undecodable file, no speech, missing ffmpeg) are printed as o
 - **helgat's code:** [GPL-3.0-or-later](LICENSE). Two of its dependencies, Parselmouth and the `cmudict` package, are GPL-3.0-or-later.
 - **The MMS forced-aligner model** that helgat downloads at runtime is **CC BY-NC 4.0: non-commercial use only.** helgat can therefore only be used for non-commercial purposes such as research, teaching or personal use.
 - **Other components:** Whisper and faster-whisper are MIT; PyTorch, torchaudio and NumPy are BSD-style; pyphen is GPL/LGPL/MPL. The CMU Pronouncing Dictionary *data* is BSD-style, but the `cmudict` Python package is GPL-3.0-or-later.
+- **Final-pitch classifier:** trained on annotations of the Santa Barbara Corpus of Spoken American English (Du Bois et al., CC BY-ND 3.0 US). Only learned coefficients are shipped, no corpus data.
 - **Test audio:** public-domain LibriVox recordings ([`tests/data/CREDITS.md`](tests/data/CREDITS.md)).
 
 See [`NOTICE.md`](NOTICE.md) for the full list.
