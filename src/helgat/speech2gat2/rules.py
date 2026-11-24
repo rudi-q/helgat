@@ -51,6 +51,7 @@ THRESHOLDS = {
     "rise_high": 3.5,        # st; rise at least this big ...
     "high_end": 0.40,        # ... ending above this share of the range = ?
     "low_end": 0.10,         # a fall ending at or below this share of the range is always . (falling low)
+    "declination": 0.0,      # declination correction of accent scores (0 = off; tested, didn't help)
     "final_confidence": 0.55,  # final-pitch classifier probability below this = uncertain
     "jump": 6.0,             # st; step between neighbouring syllables = ↑ / ↓
     "accent_margin": 0.30,   # z; top syllable must beat the runner-up by this
@@ -237,6 +238,33 @@ def final_segment(track: "Track", phrase_start: float, phrase_end: float, window
     return st[keep], float(t[keep][0])
 
 
+def accent_scores(syls, f0_sd: float) -> dict:
+    """Prominence of each syllable in a phrase, corrected for declination.
+
+    Pitch tends to drift down over a phrase, which makes early syllables look more prominent.
+    A line is fitted to the syllables' F0 maxima over time (Theil-Sen, robust to the accent
+    itself); if it falls, its trend is removed from the F0 part of the prominence score
+    (weight WEIGHTS['f0'] from the engine), scaled by `declination`. Returns {id(syllable): score}.
+    """
+    from .engine import WEIGHTS
+
+    base = {id(s): float(np.nan_to_num(s.prominence, nan=-9.0)) for _, _, s in syls}
+    k = THRESHOLDS["declination"]
+    pts = [(s.peak, s.f0_st) for _, _, s in syls if np.isfinite(s.f0_st)]
+    if k <= 0 or len(pts) < 3 or f0_sd <= 0:
+        return base
+    t = np.array([p[0] for p in pts]); f = np.array([p[1] for p in pts])
+    slopes = [(f[j] - f[i]) / (t[j] - t[i]) for i in range(len(t)) for j in range(i + 1, len(t)) if t[j] > t[i]]
+    slope = min(float(np.median(slopes)), 0.0) if slopes else 0.0
+    if slope == 0.0:
+        return base
+    tm = float(np.mean(t))
+    for _, _, s in syls:
+        if np.isfinite(s.f0_st):
+            base[id(s)] -= k * WEIGHTS["f0"] * slope * (s.peak - tm) / f0_sd
+    return base
+
+
 def final_symbol(d: float, h: float, track, intensity, words, t0: float, t1: float) -> tuple[str, str, float]:
     """GAT 2 final symbol for a phrase ending. Returns (symbol, how it was decided, confidence).
 
@@ -331,6 +359,10 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
                 gap[i] += b - a
                 break
 
+    # spread of syllable F0 maxima in the clip: the scale of the F0 part of the prominence score
+    f0s = np.array([s.f0_st for w in words for s in w.syllables], float)
+    f0_sd = float(np.nanstd(f0s)) if np.isfinite(f0s).sum() > 1 else 0.0
+
     # -- 2. phrase boundaries
     all_durs = [s.duration for w in words for s in w.syllables]
     med_dur = float(np.median(all_durs)) if all_durs else 0.2
@@ -372,12 +404,13 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
         line = Line(t0=words[ids[0]].start, t1=words[ids[-1]].end)
         syls = [(i, j, s) for i in ids for j, s in enumerate(words[i].syllables)]
 
-        # focus accent: most prominent syllable in the phrase
+        # focus accent: most prominent syllable in the phrase (corrected for declination)
         acc = None
         if syls:
-            ranked = sorted(syls, key=lambda x: -np.nan_to_num(x[2].prominence, nan=-9))
+            adj = accent_scores(syls, f0_sd)
+            ranked = sorted(syls, key=lambda x: -adj[id(x[2])])
             top = ranked[0]
-            margin = (float(np.nan_to_num(top[2].prominence - ranked[1][2].prominence, nan=0.0))
+            margin = (float(np.nan_to_num(adj[id(top[2])] - adj[id(ranked[1][2])], nan=0.0))
                       if len(ranked) > 1 else 9.0)  # NaN = can't tell = uncertain
             acc = (top[0], top[1], margin)
 

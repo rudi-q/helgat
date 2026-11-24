@@ -55,3 +55,19 @@ def test_symbol_follows_the_measured_direction(d):
         assert sym in (",", "?")
     else:
         assert sym in ("-", "?")
+
+
+def test_declination_correction_off_by_default_and_reorders_when_on():
+    from types import SimpleNamespace as S
+
+    syls = [(0, 0, S(peak=0.1, f0_st=4.0, prominence=1.0)), (1, 0, S(peak=0.5, f0_st=2.0, prominence=0.9)),
+            (2, 0, S(peak=0.9, f0_st=0.0, prominence=0.2))]
+    assert rules.THRESHOLDS["declination"] == 0.0
+    off = rules.accent_scores(syls, 2.0)
+    assert off[id(syls[0][2])] > off[id(syls[1][2])]          # plain prominence order
+    rules.THRESHOLDS["declination"] = 1.0
+    try:
+        on = rules.accent_scores(syls, 2.0)
+    finally:
+        rules.THRESHOLDS["declination"] = 0.0
+    assert on[id(syls[0][2])] < off[id(syls[0][2])]            # early syllable loses its declination bonus
