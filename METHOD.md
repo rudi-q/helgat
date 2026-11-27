@@ -68,7 +68,7 @@ Every input takes the same path: WAV files are read directly, other formats are 
 
 - faster-whisper (a CTranslate2 implementation of Whisper; Radford et al., 2023), model `base.en`, int8 on CPU, word timestamps on, language English. When greedy decoding fails, Whisper retries with random sampling; the random seed is fixed (0), so repeated runs agree.
 - **Non-speech:** a recognised segment is dropped when Whisper's no-speech probability is above 0.6 and its mean word probability below 0.3. Tones, noise and music otherwise come out as a word or two ("you", "heh heh"); with nothing left, `transcribe` raises a `ValueError`.
-- **Confidence:** the mean word probability is reported as `asr_confidence`; below 0.6 a warning says the audio may not be clear English speech (real read speech in the tests: 0.87–0.95; German read by an English voice: 0.51). Whisper `base.en` can't detect the language itself, so this is the only language check.
+- **Confidence:** the mean word probability is reported as `asr_confidence`; below 0.6 a warning says the audio may not be clear English speech (real read English in the tests: 0.87–0.95; a German LibriVox reader: 0.50). Whisper `base.en` can't detect the language itself, so this is the only language check.
 
 ### 4.4 Word timing: forced alignment
 
@@ -196,18 +196,15 @@ The engine was built in iterations, each tested on clips with a known answer:
 
 ## 9. Testing so far
 
-**Synthetic test clips.** The development tests use synthetic speech (Windows text-to-speech voices, some manipulated in Praat), because the right answer is known in advance. They are smoke tests made during development, and the code was adjusted on them. They show that the engine behaves as designed, not how accurate it is.
+**Regression tests on real speech.** The tests (`pytest`) use public-domain LibriVox readings and versions of them in which Praat changed only the melody, so the right answer is known while the voice stays the reader's own (`tests/data/CREDITS.md`):
 
 | Clip | Tests | Draft output |
 |---|---|---|
-| `t1`–`t5`: one word boosted in pitch, loudness and length | Accent placement | `I didn't take your car.` · `i ↑DIDn't take your car.` · `i didn't TAKE your car.` · `i didn't take YOUR car.` · `i didn't take your ↑CAR;` → accent on the boosted word in 5 of 5 |
-| `t0`: neutral | No designed accent | `i DIDn't take your car.` (accent flagged uncertain) |
-| `g2`: "Okay." | Falling final | `oKAY.` |
-| `g5`: "Okay" with a constructed final rise | Rising final | `oKAY?` |
-| `g3`: "Old men, and women." | Two phrases with a pause | `OLD men-` / `(---)` / `and WOMen.` |
-| `g4`: dialogue with pauses | Phrases, pauses, question rise | See the example in [§6](#6-output-format) |
-
-These synthetic clips were used during development and are no longer bundled. The regression tests (`pytest`) now use public-domain LibriVox speech and Praat-manipulated versions of it with known answers (`tests/data/CREDITS.md`): a final rise and a final fall of 8 semitones imposed on the same sentence (`instantly?` / `instantly.`) and a boosted word (`deGREES`).
+| Chekhov, *The Bet* (12.8 s) | Phrases, pauses, accents on read speech | See the example in [§6](#6-output-format) |
+| "Execution kills instantly", final rise of 8 st imposed | Rising final | `execution kills INstantly?` |
+| The same sentence, final fall of 8 st imposed | Falling final | `execution KILLS instantly.` |
+| A sentence with one word boosted in pitch, loudness and length | Accent placement | `deGREES` gets the accent |
+| Ferber, *Long Distance* | Phrases and pauses | `here's a LETter for you.` / `(-)` / `she infused a lot of GLAD into her voice.` |
 
 **Real speech, informal check.** The engine was also run on a real recording, the talk "How to sound smart in your TEDx Talk" (Will Stephen, TEDxNewYork). Listening along, the author judged the transcription good overall. This was an informal check, not a blind comparison, and the talk is an easy case: a professional speaker on a studio microphone with clear, deliberately exaggerated intonation. One visible error: in fast speech (60–75 s), several phrases were merged into one line.
 

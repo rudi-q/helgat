@@ -389,7 +389,7 @@ def analyze(snd: parselmouth.Sound, model: str = "base.en", lang: str | None = "
     words = recognize_words(snd, model, lang, progress, meta, cpu_threads)
     if not words:
         raise ValueError("No words recognised: the audio doesn't seem to contain clear speech "
-                         "(tones, noise and music are ignored).")
+                         "(pure tones and noise are ignored).")
     align(snd, words, progress)
     for k, w in enumerate(words):
         w.syllables = syllables_for_word(w, intensity, pitch)
