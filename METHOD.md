@@ -118,7 +118,7 @@ All thresholds are in the `THRESHOLDS` dictionary in `rules.py` (also available 
 
 | Symbol | Rule | Flagged uncertain when |
 |---|---|---|
-| **New line** (intonation phrase boundary after a word) | A pause ≥ 1.5 s. Otherwise a cue score ≥ 1.0, adding up: a shorter pause +0.6; final syllable ≥ 1.4 × the clip's median syllable duration +0.7; pitch reset ≥ 3 st (mean of the first 3 voiced frames of the next word minus the last 3 of this word, each within 0.15 s of the boundary) +0.7; punctuation from speech recognition after the word +1.2. So a pause alone no longer ends a phrase, while recognised punctuation alone does | The pause is < 2.0 s, or the cue score is < 1.5 |
+| **New line** (intonation phrase boundary after a word) | Prosody only (default): a pause ≥ 0.3 s. Otherwise a cue score ≥ 1.0, adding up: a shorter pause +0.6; final syllable ≥ 1.4 × the clip's median syllable duration +0.4; pitch reset ≥ 3 st (mean of the first 3 voiced frames of the next word minus the last 3 of this word, each within 0.15 s of the boundary) +0.4. Weights tuned on 6 Santa Barbara Corpus recordings without punctuation. With `use_punctuation=True`: a pause ≥ 1.5 s, lengthening and reset +0.7 each, and punctuation from speech recognition after the word +1.2 (the 0.3.0 settings) | The pause is < 0.8 s (with punctuation: < 2.0 s), or the cue score is < 1.5 |
 | `akZENT` focus accent | The word containing the most prominent syllable of the phrase (one per phrase). CAPS go on that word's **lexically stressed syllable**, looked up in the CMU Pronouncing Dictionary (first pronunciation listed; primary stress). The written word is split into that many syllables with `pyphen` en_US hyphenation or a vowel-group split. Words not in the dictionary fall back to the acoustically most prominent syllable | Its lead over the next syllable is < 0.30 z, or no written split has the right number of syllables |
 | `?` rising high | A clear high rise (≥ 3.5 st, ending at ≥ 40 % of the speaker's range), or an ending the classifier reads as an appeal where the pitch doesn't fall | The classifier decided and was < 55 % sure, or < 6 pitch frames |
 | `,` rising to mid | A rise ≥ 1.5 st that isn't `?` | As above |
@@ -192,6 +192,7 @@ The engine was built in iterations, each tested on clips with a known answer:
    - **Problem:** final pitch was measured inside the last syllable only and caught about 58 % of a movement. **Fix:** measure over the last 0.5 s, from the turning point to the end, with thresholds tuned on the same 6 recordings. On held-out data this changed little (κ 0.10 → 0.14): final pitch remains the weakest part.
    - **New option:** `cpu_threads` for speech recognition (a small speed gain; recognition isn't the slowest step).
 10. **Version 0.4.0, final pitch.** Threshold tuning alone barely helped on real speech. A feature analysis on 2,331 phrase ends showed why: pitch separates the end classes only weakly in conversation (a pitch-only classifier reached held-out κ 0.12; adding timing and loudness, 0.22). So pitch now decides the clear cases and a small classifier the ambiguous ones; a classifier on its own never wrote `?`, even for a 10-semitone rise. Declination correction for accents and re-weighting the prominence score were tested too and didn't improve both the controlled and the real-speech checks, so they aren't used (declination correction exists as an option, switched off).
+11. **Version 0.4.0, punctuation.** Up to here, recognised punctuation was one of the boundary cues, and the strongest. It encodes grammar as well as sound, so it would make "prosodic" annotation partly textual. It is now off by default (`use_punctuation=False`) and the prosodic cues were re-tuned without it (held-out boundary κ 0.37 → 0.40; with punctuation 0.66).
 
 ## 9. Testing so far
 
@@ -210,14 +211,23 @@ These synthetic clips were used during development and are no longer bundled. Th
 
 **Real speech, informal check.** The engine was also run on a real recording, the talk "How to sound smart in your TEDx Talk" (Will Stephen, TEDxNewYork). Listening along, the author judged the transcription good overall. This was an informal check, not a blind comparison, and the talk is an easy case: a professional speaker on a studio microphone with clear, deliberately exaggerated intonation. One visible error: in fast speech (60–75 s), several phrases were merged into one line.
 
-**Benchmarks (0.3.0).** Agreement (Cohen's κ; 0 = chance, 1 = perfect):
+**Benchmarks (0.4.0, real speech, November 2026).** Agreement (Cohen's κ; 0 = chance, 1 = perfect). Prosody only (the default); with `use_punctuation=True` in brackets:
 
 | | Human GAT 2 sample (86 s phone call) | Santa Barbara Corpus, 5 held-out recordings | Two experts, same audio |
 |---|---|---|---|
-| Phrase boundaries | 0.32 | 0.66 | 0.83 |
-| Pauses | 0.36 | 0.53 | 0.84 |
-| Focus accents | 0.19 | not marked in the corpus | |
-| Final pitch | 0.19 (5 categories, 37 % correct, n = 19) | 0.17 (rising / continuing / final) | 0.74 |
+| Phrase boundaries | 0.35 (0.44) | 0.40 (0.66) | 0.83 |
+| Pauses | 0.27 | 0.53 | 0.84 |
+| Focus accents | 0.21 | not marked in the corpus | |
+| Final pitch | 0.16 (5 categories, 35 % correct, n = 20) | 0.20 (rising / continuing / final; 0.17 with punctuation) | 0.74 |
+
+Punctuation from speech recognition was doing much of the phrasing work: without it, boundary agreement on held-out conversation falls from 0.66 to 0.40. It is therefore optional, since it reflects grammar as well as sound.
+
+**Controlled tests on real voices.** Sentences from 6 LibriVox readers, with only one property changed in Praat (272 final-pitch, 816 accent and 168 pause versions):
+- final pitch: an imposed rise or fall of ≥ 4 st gets the right direction in 93 % of cases, 2–3 st in 83 %; a near-level ending (±1 st) is recognised as level in only 27 % (usually written as a fall)
+- accents: a word made more prominent becomes the accent in 71 % of cases when pitch, loudness and length are all raised strongly, 49 % for a pitch rise of 8 st alone, and 25–32 % for a loudness or length change alone
+- pauses: an inserted silence of ≥ 0.2 s is always marked (when the word is recognised); shorter ones rarely
+
+**Robustness** (changes against helgat's own output on the clean audio): MP3 at 32 kbps, other sample rates, volume changes and stereo leave most decisions unchanged (boundary κ ≥ 0.82 on the phone call). Noise matters: on the phone call, white noise at 30 dB SNR keeps boundaries at κ 0.82 but changes a third of the final-pitch symbols; at 10 dB SNR, or with background talk at 10 dB, the transcript falls apart. A telephone band (300–3400 Hz) mainly hurts accents (κ 0.30) and final pitch.
 
 The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against GAT 2 on a shared excerpt. Clear single-speaker speech scores better than conversation. The full benchmark reports are not part of this repository.
 
@@ -225,7 +235,8 @@ The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against G
 
 ## 10. Known limitations
 
-- **Accuracy is limited** (see [§9](#9-testing-so-far)): phrase boundaries and pauses agree moderately with human transcribers, focus accents weakly, and final pitch only weakly (κ 0.17–0.19). Near-level endings (within ±1 st) are usually written as falls. On controlled clips, falls ≥ 2 st and rises ≥ 6 st always get the right direction, and rises ≥ 6 st are `?`.
+- **Accuracy is limited** (see [§9](#9-testing-so-far)): phrase boundaries and pauses agree moderately with human transcribers (boundaries better with `use_punctuation=True`), focus accents and final pitch only weakly (κ about 0.2). Near-level endings (within ±1 st) are usually written as falls. On real voices with a manipulated ending, movements of ≥ 4 st get the right direction in 93 % of cases.
+- **Music** can still produce a made-up transcript (pure tones and noise are rejected).
 - Prominence uses F0 **height**, not the shape of the pitch movement. There is no correction for declination (pitch drifting down over a phrase favours early words) or for phrase-final lengthening (favours last words).
 - Syllables are acoustic (intensity peaks), so the count can be wrong; "didn't" often gets two.
 - Which **word** carries the accent is decided acoustically; which **syllable** gets the capitals comes from the dictionary. A deliberately shifted stress ("I said EXport, not IMport") would therefore be written on the dictionary syllable. Splitting the written word still relies on hyphenation, which isn't the same as syllabification.
@@ -233,7 +244,7 @@ The Santa Barbara Corpus uses a related notation (Du Bois), calibrated against G
 - The pitch floor and ceiling are fixed at 60–500 Hz instead of being adapted to the speaker.
 - One focus accent per phrase; no secondary accents.
 - **Not marked:** lengthening `:`, loudness and tempo (`<<f>>`, `<<all>>` …), register, voice quality, breathing, laughter, overlap, latching.
-- Whisper drops fillers, hesitations and repairs that GAT 2 keeps. It also adds punctuation partly *from* the intonation (used here only as a weak boundary cue, and removed from the output).
+- Whisper drops fillers, hesitations and repairs that GAT 2 keeps. It also adds punctuation, partly *from* the intonation and partly from grammar; it is removed from the output and used as a boundary cue only with `use_punctuation=True`.
 - Single speaker only.
 
 ## 11. Alternatives

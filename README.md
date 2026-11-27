@@ -43,10 +43,10 @@ print(t)
 
 | | Agreement |
 |---|---|
-| Phrase boundaries | κ 0.66 on held-out conversational recordings (Santa Barbara Corpus); 0.32 on a human GAT 2 transcript of a phone call |
+| Phrase boundaries | κ 0.40 on held-out conversational recordings (Santa Barbara Corpus), 0.35 on a human GAT 2 transcript of a phone call; with `use_punctuation=True` 0.66 and 0.44 |
 | Pauses | κ 0.53 (conversation); pauses shorter than about 0.2 s are usually missed |
-| Focus accents | κ 0.19 against a human GAT 2 transcript |
-| Final pitch `? , - ; .` | weak: κ 0.17 on held-out conversation, 0.19 on the human GAT 2 transcript (5 categories). Clear cases are decided by pitch, the rest by a small classifier |
+| Focus accents | κ 0.21 against a human GAT 2 transcript |
+| Final pitch `? , - ; .` | weak: κ 0.20 on held-out conversation, 0.16 on the human GAT 2 transcript (5 categories). On real voices with a manipulated ending, rises and falls of 4 semitones or more get the right direction 93 % of the time |
 
 So: **phrasing and pauses are usable with checking; treat accents and final pitch as rough guesses.** Clear single-speaker speech does better than conversation. Details in [`METHOD.md`](METHOD.md#9-testing-so-far).
 
@@ -87,7 +87,7 @@ A runnable notebook with outputs is in [`examples/quickstart.ipynb`](examples/qu
 
 ## API
 
-### `speech2gat2.transcribe(audio, start=None, end=None, *, sample_rate=None, progress=None, cpu_threads=None)`
+### `speech2gat2.transcribe(audio, start=None, end=None, *, sample_rate=None, progress=None, cpu_threads=None, use_punctuation=False)`
 
 | Parameter | Meaning |
 |---|---|
@@ -96,12 +96,13 @@ A runnable notebook with outputs is in [`examples/quickstart.ipynb`](examples/qu
 | `sample_rate` | Sampling rate in Hz. Required for NumPy arrays: 1-D, or 2-D with channels (averaged). Floats are expected in [−1, 1]; integer arrays (e.g. int16 PCM) are scaled from their type's full range |
 | `progress` | Optional callback `progress(step, frac=None, detail=None)`. Steps: `acoustics`, `load_asr`, `transcribe`, `load_aligner`, `align`, `syllables` |
 | `cpu_threads` | CPU threads for speech recognition. Default: half the logical cores, between 4 and 8 |
+| `use_punctuation` | Also use the speech recogniser's punctuation as a phrase-boundary cue. Boundaries then agree better with human transcribers, but punctuation reflects grammar as well as sound. Default: `False` (prosody only) |
 
 **Returns** a `Transcript`.
 
 **Raises:**
 - `FileNotFoundError` if the file doesn't exist.
-- `ValueError` for an invalid window, a missing `sample_rate`, a file that can't be decoded, or audio without voiced speech or recognised words. Tones, noise and music are dropped as non-speech, so they end here too.
+- `ValueError` for an invalid window, a missing `sample_rate`, a file that can't be decoded, or audio without voiced speech or recognised words. Pure tones and noise are dropped as non-speech, so they end here too (music can still produce a made-up transcript).
 - `RuntimeError` if a non-WAV file needs ffmpeg and it isn't installed.
 
 **Warns** (`UserWarning`) when speech recognition is unsure (mean word probability below 0.6), for example with non-English or very unclear speech: the draft is then unreliable.
@@ -149,7 +150,7 @@ Constants: `speech2gat2.THRESHOLDS` (all decision thresholds), `speech2gat2.WEIG
 
 | Symbol | Meaning | Decided from |
 |---|---|---|
-| new line | Intonation phrase boundary | A pause of at least 1.5 s, or a combination of cues: a shorter pause, final lengthening, a pitch reset and punctuation from speech recognition (weights tuned on real conversation) |
+| new line | Intonation phrase boundary | A pause of at least 0.3 s, or a combination of cues: a shorter pause, final lengthening and a pitch reset (weights tuned on real conversation). Punctuation from speech recognition is added as a cue only with `use_punctuation=True` |
 | `akZENT` | Focus accent | The word with the most prominent syllable of each phrase; capitals on its dictionary-stressed syllable (CMU Pronouncing Dictionary) |
 | `?` | Final pitch rising high | A rise of at least 3.5 semitones ending in the top 60 % of the speaker's range, or a rising/level ending the classifier reads as an appeal |
 | `,` | Rising to mid | A rise of at least 1.5 semitones |
@@ -185,7 +186,7 @@ Errors (missing or undecodable file, no speech, missing ffmpeg) are printed as o
 
 ## Limitations
 
-- **Limited accuracy,** especially for final pitch (κ about 0.17–0.19; near-level endings are usually written as falls) and focus accents (see [Status](#status)).
+- **Limited accuracy,** especially for final pitch (κ about 0.2; near-level endings are usually written as falls) and focus accents (see [Status](#status)).
 - **Scope:** single speaker, no overlapping talk, English only, clean recordings. Noise matters: even quiet background noise changes some decisions.
 - **Pauses** shorter than about 0.2 s are usually not detected, although silences from 0.13 s count in principle.
 - **Prominence** uses pitch height, not the shape of the pitch movement, and doesn't correct for declination or phrase-final lengthening; accents lean towards early words.

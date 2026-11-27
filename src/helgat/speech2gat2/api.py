@@ -189,8 +189,8 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
         The audio file doesn't exist.
     ValueError
         Invalid window, missing `sample_rate`, a file that can't be decoded, no
-        voiced speech, or no words recognised (tones, noise and music are
-        dropped as non-speech).
+        voiced speech, or no words recognised (pure tones and noise are
+        dropped as non-speech; music can still produce a transcript).
     RuntimeError
         ffmpeg is needed for a non-WAV file but isn't installed.
 

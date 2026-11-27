@@ -2,13 +2,14 @@
 
 ## Unreleased (0.4.0.dev0)
 
+- **Phrase boundaries from prosody only by default.** Recognised punctuation is now an opt-in cue (`transcribe(..., use_punctuation=True)`, the 0.3.0 settings), since it reflects grammar as well as sound. The prosodic cue weights were re-tuned without it. Held-out Santa Barbara boundary κ: 0.40 prosody only, 0.66 with punctuation. The thresholds used are in `Transcript.thresholds`.
 - **Final pitch:** pitch decides clear cases (a clear high rise → `?`, a fall to the bottom 10 % of the range → `.`); a small logistic-regression classifier (15 acoustic features, trained on Santa Barbara Corpus recordings, no text features) decides the rest. Held-out agreement: Santa Barbara κ 0.14 → 0.17; human GAT 2 sample, 5 categories, κ −0.03 → 0.19.
 - **Accents:** optional declination correction (`THRESHOLDS['declination']`, off by default; it didn't help in tests).
 - **Licence:** GPL-3.0-or-later (`LICENSE`), with `NOTICE.md` on the runtime models: the MMS forced aligner is CC BY-NC 4.0, so helgat may only be used non-commercially.
 - **One input path:** every input (WAV, other formats via ffmpeg, NumPy arrays, Praat sounds) is mixed to mono and resampled to 16 kHz the same way; a WAV and a lossless FLAC of the same audio now give identical results.
 - **Integer arrays** (e.g. int16 PCM) are scaled from their type's full range instead of being misread.
-- **Non-speech:** tones, noise and music are dropped and raise a clear `ValueError` instead of a made-up transcript. A `UserWarning` flags low recognition confidence (e.g. non-English speech); the mean word probability is in `Transcript.asr_confidence`.
-- **Deterministic:** Whisper's sampling fallback uses a fixed seed, so repeated runs agree.
+- **Non-speech:** pure tones and noise raise a clear `ValueError` instead of a made-up transcript (music can still produce one). A `UserWarning` flags low recognition confidence (e.g. non-English speech); the mean word probability is in `Transcript.asr_confidence`.
+- **Repeatable:** Whisper's sampling fallback uses a fixed seed, so repeated runs agree in almost all cases (one of six test windows still gave two different outputs in three runs).
 - **Long audio:** forced alignment runs in pieces of about 30 s, so long recordings work in one call with bounded memory.
 - **Clearer errors** for undecodable files and a missing ffmpeg; the command line prints them and exits with code 2.
 - A notice is logged before the first model download.

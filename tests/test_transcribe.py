@@ -199,3 +199,15 @@ def test_long_audio_is_aligned_in_pieces():
     assert sorted(i for _, _, idx in chunks for i in idx) == list(range(300))       # every word once
     assert chunks[0][0] == 0.0 and chunks[-1][1] == 150.0
     assert engine._align_chunks(words[:20], 10.0) == [(0.0, 10.0, list(range(20)))]  # short: one piece
+
+
+def test_use_punctuation_option():
+    """Prosody-only by default; punctuation is an opt-in boundary cue, recorded in the thresholds."""
+    from helgat.speech2gat2 import rules
+
+    clip = DATA / "letter.wav"
+    plain = speech2gat2.transcribe(clip)
+    punct = speech2gat2.transcribe(clip, use_punctuation=True)
+    assert plain.thresholds["w_punct"] == 0
+    assert punct.thresholds["w_punct"] == rules.PUNCTUATION["w_punct"] > 0
+    assert [w.text for w in plain.words] == [w.text for w in punct.words]
