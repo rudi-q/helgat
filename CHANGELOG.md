@@ -9,7 +9,7 @@
 - **One input path:** every input (WAV, other formats via ffmpeg, NumPy arrays, Praat sounds) is mixed to mono and resampled to 16 kHz the same way; a WAV and a lossless FLAC of the same audio now give identical results.
 - **Integer arrays** (e.g. int16 PCM) are scaled from their type's full range instead of being misread.
 - **Non-speech:** pure tones and noise raise a clear `ValueError` instead of a made-up transcript (music can still produce one). A `UserWarning` flags low recognition confidence (e.g. non-English speech); the mean word probability is in `Transcript.asr_confidence`.
-- **Repeatable:** Whisper's sampling fallback uses a fixed seed, so repeated runs agree in almost all cases (one of six test windows still gave two different outputs in three runs).
+- **More repeatable:** Whisper's sampling fallback uses a fixed seed. Runs in the same Python session agree, but separate sessions can still recognise a few words differently (for an 86 s phone call, 217–231 words across runs), probably from tiny rounding differences in multi-threaded computation. Benchmark figures on short recordings can therefore shift by a few hundredths between runs.
 - **Long audio:** forced alignment runs in pieces of about 30 s, so long recordings work in one call with bounded memory.
 - **Clearer errors** for undecodable files and a missing ffmpeg; the command line prints them and exits with code 2.
 - A notice is logged before the first model download.
