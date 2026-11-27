@@ -148,7 +148,8 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
                *,
                sample_rate: int | None = None,
                progress: Callable[..., None] | None = None,
-               cpu_threads: int | None = None) -> Transcript:
+               cpu_threads: int | None = None,
+               use_punctuation: bool = False) -> Transcript:
     """Draft a basic-level GAT 2 transcript of English speech.
 
     Parameters
@@ -173,6 +174,10 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
         align, syllables).
     cpu_threads
         CPU threads for speech recognition. Default: half the logical cores, between 4 and 8.
+    use_punctuation
+        Also use the speech recogniser's punctuation as a phrase-boundary cue. Off by default:
+        punctuation reflects grammar, not only sound, so the default transcript is based on
+        prosody alone. With it on, boundaries agree better with human transcribers.
 
     Returns
     -------
@@ -217,7 +222,7 @@ def transcribe(audio: str | Path | np.ndarray | parselmouth.Sound,
     meta: dict = {}
     words, pitch, intensity, f0_ref = engine.analyze(snd, WHISPER_MODEL, LANGUAGE, progress or engine._noop,
                                                      meta=meta, f0_ref=f0_whole, cpu_threads=cpu_threads)
-    g = rules.draft(words, pitch, intensity, f0_ref, speaker_range)
+    g = rules.draft(words, pitch, intensity, f0_ref, speaker_range, use_punctuation=use_punctuation)
     t = _build(g, words, f0_ref, base + t0, base + t1)
     c = meta.get("asr_confidence")
     t.asr_confidence = None if c is None else round(float(c), 3)
@@ -280,5 +285,5 @@ def _build(g: dict, words, f0_ref: float, offset: float, end: float) -> Transcri
                                     _num(s.prominence)) for s in w.syllables])
              for w in words]
     return Transcript(text=g["text"], lines=lines, words=winfo, start=round(offset, 3), end=round(end, 3),
-                      speaker_f0_hz=round(float(f0_ref), 1), thresholds=dict(rules.THRESHOLDS),
+                      speaker_f0_hz=round(float(f0_ref), 1), thresholds=dict(g["thresholds"]),
                       weights=dict(engine.WEIGHTS))

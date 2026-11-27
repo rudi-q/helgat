@@ -36,13 +36,13 @@ from . import contour
 
 THRESHOLDS = {
     "min_silence": 0.13,     # s; shorter silences are treated as stop closures
-    # boundary settings tuned on 6 Santa Barbara Corpus recordings (held-out check: 5 others)
-    "long_pause": 1.5,       # s; a pause this long always ends a phrase
-    "sure_pause": 2.0,       # s; ... and we are confident about it
+    # boundary settings (prosody only; tuned on 6 Santa Barbara Corpus recordings, held-out check: 5 others)
+    "long_pause": 0.3,       # s; a pause this long always ends a phrase
+    "sure_pause": 0.8,       # s; ... and we are confident about it
     "w_pause": 0.6,          # boundary score for a shorter pause (min_silence .. long_pause)
-    "w_lengthening": 0.7,    # ... for a lengthened final syllable
-    "w_reset": 0.7,          # ... for an upward pitch reset
-    "w_punct": 1.2,          # ... for ASR punctuation after the word
+    "w_lengthening": 0.4,    # ... for a lengthened final syllable
+    "w_reset": 0.4,          # ... for an upward pitch reset
+    "w_punct": 0.0,          # ... for ASR punctuation after the word (0 = not used; see PUNCTUATION)
     "boundary_score": 1.0,   # a boundary needs at least this score (uncertain below +0.5)
     "lengthening": 1.4,      # final syllable / median syllable duration
     "reset": 3.0,            # st; upward pitch reset across a boundary
@@ -56,6 +56,10 @@ THRESHOLDS = {
     "jump": 6.0,             # st; step between neighbouring syllables = ↑ / ↓
     "accent_margin": 0.30,   # z; top syllable must beat the runner-up by this
 }
+# Boundary settings when punctuation from speech recognition is used as a cue (tuned in 0.3.0;
+# held-out boundary kappa 0.66). Punctuation reflects grammar as well as sound, so it's opt-in.
+PUNCTUATION = {"long_pause": 1.5, "sure_pause": 2.0, "w_pause": 0.6, "w_lengthening": 0.7, "w_reset": 0.7,
+               "w_punct": 1.2, "boundary_score": 1.0}
 PUNCT = re.compile(r"[.,;:!?\"“”„»«()…]+")
 
 
@@ -335,10 +339,14 @@ def _pause_symbol(d: float) -> str:
 
 
 # ---------------------------------------------------------------- main
-def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, float] | None = None) -> dict:
+def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, float] | None = None,
+          use_punctuation: bool = False) -> dict:
     """English only. speaker_range = (low, high) in semitones re. f0_ref, when the speaker's
-    pitch range was measured on more speech than this clip (e.g. the whole recording)."""
-    T = THRESHOLDS
+    pitch range was measured on more speech than this clip (e.g. the whole recording).
+
+    use_punctuation: also use the speech recogniser's punctuation as a phrase-boundary cue
+    (with the PUNCTUATION settings). Off by default: punctuation reflects grammar, not sound."""
+    T = {**THRESHOLDS, **(PUNCTUATION if use_punctuation else {})}
     track = Track(pitch, f0_ref, speaker_range)
     n = len(words)
 
@@ -384,9 +392,9 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
         if len(before) and len(after) and after[:3].mean() - before[-3:].mean() >= T["reset"]:
             score += T["w_reset"]
             cues.append(f"pitch reset +{after[:3].mean() - before[-3:].mean():.1f} st")
-        if PUNCT.search(w.text):
+        if T["w_punct"] > 0 and PUNCT.search(w.text):
             score += T["w_punct"]
-            cues.append("ASR punctuation (weak cue)")
+            cues.append("punctuation from speech recognition")
         if score >= T["boundary_score"]:
             boundaries[i] = (score < T["boundary_score"] + 0.5, "; ".join(cues))
 
@@ -502,7 +510,7 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
                         "t1": None if t.t1 is None else round(t.t1, 3)} for t in l.tokens],
         } for l in lines],
         "text": to_text(lines),
-        "thresholds": THRESHOLDS,
+        "thresholds": T,
     }
 
 
