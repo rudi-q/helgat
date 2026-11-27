@@ -32,7 +32,7 @@ The engine is a **rule-based (knowledge-based) acoustic-phonetic pipeline** that
 |---|---|
 | Type | Rule-based / heuristic (knowledge-based) |
 | Learning | Unsupervised, except the final-pitch classifier: supervised, trained on 1,309 phrase ends from 6 Santa Barbara Corpus recordings (no GAT 2 data) |
-| Determinism | The same input gives the same output: Whisper's sampling fallback runs with a fixed seed (since 0.4.0). Lossy versions of a recording (MP3, OGG) can give slightly different symbols than the WAV, because compression changes the audio |
+| Determinism | Within one Python session the same input gives the same output (Whisper's sampling fallback runs with a fixed seed). Separate sessions can recognise a few words differently, probably from rounding differences in multi-threaded computation; for an 86 s phone call, 217–231 words across runs. Lossy versions of a recording (MP3, OGG) can give slightly different symbols than the WAV, because compression changes the audio |
 | Normalization | Prominence: z-scores within the utterance. Pitch: semitones relative to the speaker's median F0. Pitch height: position within the speaker's range in the clip |
 | Thresholds | Phrase-boundary and final-pitch settings **tuned on 6 recordings of the Santa Barbara Corpus** and checked on 5 others (0.3.0); all other thresholds are hand-set starting values. Accuracy is limited: see §9 |
 | Target notation | GAT 2 basic transcript (Selting et al., 2009; Couper-Kuhlen & Barth-Weingarten, 2011), plus the pitch jumps `↑` `↓` from the fine transcript |
@@ -66,7 +66,7 @@ Every input takes the same path: WAV files are read directly, other formats are 
 
 ### 4.3 Words
 
-- faster-whisper (a CTranslate2 implementation of Whisper; Radford et al., 2023), model `base.en`, int8 on CPU, word timestamps on, language English. When greedy decoding fails, Whisper retries with random sampling; the random seed is fixed (0), so repeated runs agree.
+- faster-whisper (a CTranslate2 implementation of Whisper; Radford et al., 2023), model `base.en`, int8 on CPU, word timestamps on, language English. When greedy decoding fails, Whisper retries with random sampling; the random seed is fixed (0), so runs in one session agree (see Determinism above for runs in separate sessions).
 - **Non-speech:** a recognised segment is dropped when Whisper's no-speech probability is above 0.6 and its mean word probability below 0.3. Tones, noise and music otherwise come out as a word or two ("you", "heh heh"); with nothing left, `transcribe` raises a `ValueError`.
 - **Confidence:** the mean word probability is reported as `asr_confidence`; below 0.6 a warning says the audio may not be clear English speech (real read English in the tests: 0.87–0.95; a German LibriVox reader: 0.50). Whisper `base.en` can't detect the language itself, so this is the only language check.
 

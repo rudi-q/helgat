@@ -109,7 +109,7 @@ A runnable notebook with outputs is in [`examples/quickstart.ipynb`](examples/qu
 
 **Long recordings** work in one call: forced alignment runs on pieces of about 30 s, cut between words. A 6-minute talk took about 2 minutes and 3.3 GB of memory on a laptop CPU.
 
-**Repeated runs** on the same input give the same output: Whisper's sampling fallback uses a fixed seed.
+**Repeated runs** in the same Python session give the same output (Whisper's sampling fallback uses a fixed seed). Separate sessions can recognise a few words differently, so the GAT 2 draft can differ slightly; save the transcript if you need exactly the same one again.
 
 ### `Transcript`
 
