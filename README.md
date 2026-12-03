@@ -21,7 +21,7 @@ print(t)
 
 (From the test clip `tests/data/bet_execution.wav`, a public-domain LibriVox reading of Chekhov's *The Bet*.)
 
-**The name:** **H**euristic, because it is rule-based; **E**nglish, the language it handles; **L**abeller for **G**AT **A**nnotation, because it labels speech with GAT 2 symbols; and **T**alk, because GAT 2 is a system for transcribing talk-in-interaction.
+**The name:** **H**euristic, because its core rules and symbol mappings are explicit; **E**nglish, the language it handles; **L**abeller for **G**AT **A**nnotation, because it labels speech with GAT 2 symbols; and **T**alk, because GAT 2 is a system for transcribing talk-in-interaction.
 
 ## Contents
 
@@ -39,16 +39,22 @@ print(t)
 
 ## Status
 
-**Experimental (0.4.0.dev0).** Benchmarked against human transcriptions (Cohen's κ: 0 = chance, 1 = perfect; two expert transcribers agree at about 0.8):
+**Experimental (0.4.0.dev0).** Evaluated on **5 held-out conversational recordings** from the Santa Barbara Corpus of Spoken American English (`SBC017`, `SBC020`, `SBC036`, `SBC040`, `SBC052`; never used for training or model selection; Cohen's κ: 0 = chance, 1 = perfect; two expert transcribers agree at about 0.8):
 
-| | Agreement |
+| Held-out Santa Barbara Corpus (5 unseen recordings) | Agreement (95 % bootstrap CI) |
 |---|---|
-| Phrase boundaries | κ 0.40 on held-out conversational recordings (Santa Barbara Corpus), 0.35 on a human GAT 2 transcript of a phone call; with `use_punctuation=True` 0.66 and 0.44 |
-| Pauses | κ 0.53 (conversation); pauses shorter than about 0.2 s are usually missed |
-| Focus accents | κ 0.21 against a human GAT 2 transcript |
-| Final pitch `? , - ; .` | weak: κ 0.20 on held-out conversation, 0.16 on the human GAT 2 transcript (5 categories). On real voices with a manipulated ending, rises and falls of 4 semitones or more get the right direction 93 % of the time |
+| Phrase boundaries (prosody only, default) | **κ 0.57** (0.48–0.65; F1 0.63, precision 73 %, recall 55 %; up from 0.40 with the earlier pause-heavy rule) |
+| Phrase boundaries (`use_punctuation=True`) | **κ 0.70** (0.64–0.75; F1 0.75, precision 76 %, recall 73 %) |
+| Pause presence | **κ 0.53** (0.48–0.58); pauses shorter than about 0.2 s are usually missed |
+| Pause-length class (`< 0.2 s` micropause vs longer) | **κ 0.17** (0.11–0.27; accuracy 62 %) |
+| Final pitch `? , - ; .` (collapsed to rising / continuing / final) | weak: **κ 0.17** (0.06–0.28; accuracy 51 % across 822 matched phrase ends; `0.17` with punctuation). Under the earlier pause-heavy boundary rule it was κ 0.20 across 501 mostly turn-final pauses: recovering 1.6× as many boundaries brings in harder, pause-free phrase-internal endings |
+| Focus accents | not marked in the Santa Barbara Corpus |
 
-So: **phrasing and pauses are usable with checking; treat accents and final pitch as rough guesses.** Clear single-speaker speech does better than conversation. Details in [`METHOD.md`](METHOD.md#9-testing-so-far).
+**Development checks (inspected during development, not independent benchmarks):**
+- *Single 86 s phone-call GAT 2 transcript (`SweetguyfromLaguna`, paired on identical recognised words):* phrase boundaries κ 0.54 prosody-only (`0.58` with punctuation; up from `0.37` and `0.47` in 0.4 baseline), pause presence κ 0.31, focus accents κ 0.35 (`0.33` with punctuation; up from `0.18` because cleaner phrase boundaries align one focus accent per phrase), 5-category final pitch κ −0.01 (20 % correct, n = 20 matched ends).
+- *Controlled Praat manipulations across 6 LibriVox readers (full suite: 272 final-pitch, 831 accent and 168 pause clips):* imposed final rises/falls of ≥ 4 semitones get the right direction in **93 %** (149/160) of clips, 2–3 st in **83 %** (53/64), and near-level endings (±1 st) in **27 %** (13/48); a strongly boosted word takes the focus accent in **75 %** (47/63) of clips (**51 %**, 32/63 for +8 st pitch alone); inserted silences of ≥ 0.2 s are detected in **100 %** (85/85) of clips.
+
+So: **phrasing and pauses are usable with checking; treat accents, pause-length classes and final pitch as rough guesses.** Full methodology, 6-fold tuning ablation and trade-offs are in [`METHOD.md`](METHOD.md#9-testing-so-far).
 
 ## Install
 
@@ -150,7 +156,7 @@ Constants: `speech2gat2.THRESHOLDS` (all decision thresholds), `speech2gat2.WEIG
 
 | Symbol | Meaning | Decided from |
 |---|---|---|
-| new line | Intonation phrase boundary | A pause of at least 0.3 s, or a combination of cues: a shorter pause, final lengthening and a pitch reset (weights tuned on real conversation). Punctuation from speech recognition is added as a cue only with `use_punctuation=True` |
+| new line | Intonation phrase boundary | A pause of at least 0.85 s, or a sequential prosodic boundary probability ≥ 0.45 combining pause duration, phoneme-normalised pre-boundary lengthening, post-boundary anacrusis, pitch reset, intensity/creak cues and multi-scale CWT boundary valleys (trained on 6 Santa Barbara Corpus recordings). Speech-recognition punctuation is added only with `use_punctuation=True` |
 | `akZENT` | Focus accent | The word with the most prominent syllable of each phrase; capitals on its dictionary-stressed syllable (CMU Pronouncing Dictionary) |
 | `?` | Final pitch rising high | A rise of at least 3.5 semitones ending in the top 60 % of the speaker's range, or a rising/level ending the classifier reads as an appeal |
 | `,` | Rising to mid | A rise of at least 1.5 semitones |
@@ -164,15 +170,15 @@ Constants: `speech2gat2.THRESHOLDS` (all decision thresholds), `speech2gat2.WEIG
 
 ## How it works
 
-A rule-based acoustic-phonetic pipeline:
+An acoustic-phonetic pipeline with two small prosodic classifiers trained on conversational data:
 
 1. **Words:** Whisper `base.en` (faster-whisper); segments that are clearly not speech are dropped.
 2. **Word timing:** re-timed with Meta's MMS forced aligner (in pieces of about 30 s for long audio), plus fixes for word edges and pauses.
 3. **Measurements:** in Praat via Parselmouth: pitch (autocorrelation, 60–500 Hz), intensity, syllable nuclei (voiced intensity peaks, after de Jong & Wempe 2009) and silences.
 4. **Prominence:** per syllable, `0.4·z(max F0) + 0.4·z(mean intensity) + 0.2·z(duration)`, z-scored within the utterance.
-5. **Rules:** thresholds turn the measurements into the symbols above; the phrase-boundary and final-pitch settings were tuned on Santa Barbara Corpus recordings. Each symbol keeps its measurement and an uncertainty flag.
+5. **Phrasing and rules:** a two-stage sequential prosodic detector (`phrasing.py`, combining Praat cues, phoneme-normalised lengthening after Wightman et al. 1992, and CWT boundary valleys after Suni et al. 2017) locates intonation-phrase boundaries; explicit rules and a 15-feature logistic regression (`contour.py`) assign GAT 2 symbols. Each symbol keeps its measurement and an uncertainty flag.
 
-[`METHOD.md`](METHOD.md) documents every parameter, every rule, the design rationale, how the engine was built and tested, its limitations, alternatives and references.
+[`METHOD.md`](METHOD.md) documents every parameter, every rule, the 6-fold tuning ablation, limitations and references; [`training/README.md`](training/README.md) documents how to regenerate the learned weights from scratch.
 
 ## Command line
 
@@ -186,7 +192,7 @@ Errors (missing or undecodable file, no speech, missing ffmpeg) are printed as o
 
 ## Limitations
 
-- **Limited accuracy,** especially for final pitch (κ about 0.2; near-level endings are usually written as falls) and focus accents (see [Status](#status)).
+- **Limited accuracy,** especially for final pitch (held-out κ 0.17 across 822 phrase ends; near-level endings are usually written as falls), pause-length classes (held-out κ 0.17) and focus accents (see [Status](#status)).
 - **Scope:** single speaker, no overlapping talk, English only, clean recordings. Noise matters: even quiet background noise changes some decisions.
 - **Pauses** shorter than about 0.2 s are usually not detected, although silences from 0.13 s count in principle.
 - **Prominence** uses pitch height, not the shape of the pitch movement, and doesn't correct for declination or phrase-final lengthening; accents lean towards early words.
@@ -201,7 +207,7 @@ Errors (missing or undecodable file, no speech, missing ffmpeg) are printed as o
 - **helgat's code:** [GPL-3.0-or-later](LICENSE). Two of its dependencies, Parselmouth and the `cmudict` package, are GPL-3.0-or-later.
 - **The MMS forced-aligner model** that helgat downloads at runtime is **CC BY-NC 4.0: non-commercial use only.** helgat can therefore only be used for non-commercial purposes such as research, teaching or personal use.
 - **Other components:** Whisper and faster-whisper are MIT; PyTorch, torchaudio and NumPy are BSD-style; pyphen is GPL/LGPL/MPL. The CMU Pronouncing Dictionary *data* is BSD-style, but the `cmudict` Python package is GPL-3.0-or-later.
-- **Final-pitch classifier:** trained on annotations of the Santa Barbara Corpus of Spoken American English (Du Bois et al., CC BY-ND 3.0 US). Only learned coefficients are shipped, no corpus data.
+- **Phrase-boundary and final-pitch classifiers:** trained on 6 recordings of the Santa Barbara Corpus of Spoken American English (Du Bois et al., CC BY-ND 3.0 US). Only learned numerical weights are shipped, no corpus data (`training/`).
 - **Test audio:** public-domain LibriVox recordings ([`tests/data/CREDITS.md`](tests/data/CREDITS.md)).
 
 See [`NOTICE.md`](NOTICE.md) for the full list.
@@ -226,9 +232,12 @@ helgat/
 │   ├── __init__.py                 public API
 │   ├── api.py                      transcribe() and the result types
 │   ├── engine.py                   loading, words, timing, syllables, prominence
+│   ├── phrasing.py                 two-stage prosodic + CWT boundary detector
+│   ├── contour.py                  phrase-final pitch classifier
 │   ├── rules.py                    GAT 2 decision rules and thresholds
 │   └── cli.py                      the speech2gat2 command
-├── tests/                          test_transcribe.py; data/ (clips, CREDITS.md, make_clips.py)
+├── training/                       reproducible weight training and 6-fold CV ablation
+├── tests/                          test_transcribe.py, test_accuracy.py, test_phrasing.py; data/
 └── examples/quickstart.ipynb
 ```
 
@@ -241,5 +250,7 @@ See [`CITATION.cff`](CITATION.cff). Please also cite GAT 2 (Selting et al., 2009
 - Couper-Kuhlen, E., & Barth-Weingarten, D. (2011). A system for transcribing talk-in-interaction: GAT 2. *Gesprächsforschung, 12*, 1–51.
 - de Jong, N. H., & Wempe, T. (2009). Praat script to detect syllable nuclei and measure speech rate automatically. *Behavior Research Methods, 41*(2), 385–390.
 - Selting, M., et al. (2009). Gesprächsanalytisches Transkriptionssystem 2 (GAT 2). *Gesprächsforschung, 10*, 353–402.
+- Suni, A., Šimko, J., Aalto, D., & Vainio, M. (2017). Hierarchical representation and estimation of prosody using continuous wavelet transform. *Computer Speech & Language, 45*, 123–136.
+- Wightman, C. W., Shattuck-Hufnagel, S., Ostendorf, M., & Price, P. J. (1992). Segmental durations in the vicinity of prosodic phrase boundaries. *Journal of the Acoustical Society of America, 91*(3), 1707–1717.
 
 More in [`METHOD.md`](METHOD.md#13-references).

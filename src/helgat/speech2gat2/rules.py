@@ -6,12 +6,14 @@ transcriber can check it by ear. It is a starting point for correction, not a
 transcript.
 
 What it marks
-  - intonation phrases      one line each; boundaries from pauses, final
-                            lengthening, pitch reset and (weakly) ASR punctuation
+  - intonation phrases      one line each; boundaries from a two-stage prosodic
+                            model over pauses, phoneme-normalised lengthening,
+                            anacrusis, pitch reset and CWT valleys (plus optional
+                            ASR punctuation)
   - focus accent            the word with the most prominent syllable of each phrase;
                             CAPS on its dictionary-stressed syllable (CMUdict)
-  - final pitch movement    ? , - ; .  from the pitch movement over the final
-                            syllable and where it ends in the speaker's range
+  - final pitch movement    ? , - ; .  from the pitch movement towards the phrase
+                            end, speaker-range height and the contour classifier
   - pauses                  (.) (-) (--) (---) (1.4)  from measured silences
   - pitch jumps             ↑ ↓  into the accented word only (strictly a
                             fine-transcript symbol)
@@ -20,8 +22,8 @@ What it does not mark (yet): secondary accents, lengthening (:), loudness and
 tempo (<<f>>, <<all>> ...), breathing, laughter, overlap. Whisper also drops
 fillers ("uh", "um") and hesitations, which GAT 2 would keep.
 
-Boundary and final-pitch settings were tuned on Santa Barbara Corpus recordings (0.3.0);
-the others are starting values chosen for this prototype. All are collected in THRESHOLDS.
+Boundary and final-pitch models were trained on 6 Santa Barbara Corpus recordings
+(see `training/`); the other settings are collected in THRESHOLDS.
 """
 
 from __future__ import annotations
@@ -32,34 +34,30 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import contour
+from . import contour, phrasing
 
 THRESHOLDS = {
-    "min_silence": 0.13,     # s; shorter silences are treated as stop closures
-    # boundary settings (prosody only; tuned on 6 Santa Barbara Corpus recordings, held-out check: 5 others)
-    "long_pause": 0.3,       # s; a pause this long always ends a phrase
-    "sure_pause": 0.8,       # s; ... and we are confident about it
-    "w_pause": 0.6,          # boundary score for a shorter pause (min_silence .. long_pause)
-    "w_lengthening": 0.4,    # ... for a lengthened final syllable
-    "w_reset": 0.4,          # ... for an upward pitch reset
-    "w_punct": 0.0,          # ... for ASR punctuation after the word (0 = not used; see PUNCTUATION)
-    "boundary_score": 1.0,   # a boundary needs at least this score (uncertain below +0.5)
-    "lengthening": 1.4,      # final syllable / median syllable duration
-    "reset": 3.0,            # st; upward pitch reset across a boundary
-    "final_window": 0.5,     # s; final pitch is measured over the last this-much of voiced speech
-    "level": 1.5,            # st; final movement smaller than this = level (-)
-    "rise_high": 3.5,        # st; rise at least this big ...
-    "high_end": 0.40,        # ... ending above this share of the range = ?
-    "low_end": 0.10,         # a fall ending at or below this share of the range is always . (falling low)
-    "declination": 0.0,      # declination correction of accent scores (0 = off; tested, didn't help)
+    "min_silence": 0.13,       # s; shorter silences are treated as stop closures
+    # boundary settings (prosody only; trained on 6 Santa Barbara Corpus recordings, held-out check: 5 others)
+    "long_pause": 0.85,        # s; a pause this long always ends a phrase
+    "sure_pause": 1.20,        # s; ... and we are confident about it
+    "boundary_prob": phrasing.DEFAULT_THRESHOLD,  # Stage-2 prosodic boundary probability threshold
+    "w_punct": 0.0,            # log-odds boost for ASR punctuation after the word (0 = not used; see PUNCTUATION)
+    "lengthening": 1.35,       # phone-normalised pre-boundary duration ratio cited in explanations
+    "reset": 2.5,              # st; upward pitch reset across a boundary cited in explanations
+    "final_window": 0.5,       # s; final pitch is measured over the last this-much of voiced speech
+    "level": 1.5,              # st; final movement smaller than this = level (-)
+    "rise_high": 3.5,          # st; rise at least this big ...
+    "high_end": 0.40,          # ... ending above this share of the range = ?
+    "low_end": 0.10,           # a fall ending at or below this share of the range is always . (falling low)
+    "declination": 0.0,        # declination correction of accent scores (0 = off; tested, didn't help)
     "final_confidence": 0.55,  # final-pitch classifier probability below this = uncertain
-    "jump": 6.0,             # st; step between neighbouring syllables = ↑ / ↓
-    "accent_margin": 0.30,   # z; top syllable must beat the runner-up by this
+    "jump": 6.0,               # st; step between neighbouring syllables = ↑ / ↓
+    "accent_margin": 0.30,     # z; top syllable must beat the runner-up by this
 }
-# Boundary settings when punctuation from speech recognition is used as a cue (tuned in 0.3.0;
-# held-out boundary kappa 0.66). Punctuation reflects grammar as well as sound, so it's opt-in.
-PUNCTUATION = {"long_pause": 1.5, "sure_pause": 2.0, "w_pause": 0.6, "w_lengthening": 0.7, "w_reset": 0.7,
-               "w_punct": 1.2, "boundary_score": 1.0}
+# Boundary settings when punctuation from speech recognition is used as an opt-in cue (tuned on the
+# 6 Santa Barbara tuning recordings). Punctuation reflects grammar as well as sound, so it is off by default.
+PUNCTUATION = {"long_pause": 1.20, "sure_pause": 1.70, "w_punct": 2.35}
 PUNCT = re.compile(r"[.,;:!?\"“”„»«()…]+")
 
 
@@ -371,32 +369,35 @@ def draft(words, pitch, intensity, f0_ref: float, speaker_range: tuple[float, fl
     f0s = np.array([s.f0_st for w in words for s in w.syllables], float)
     f0_sd = float(np.nanstd(f0s)) if np.isfinite(f0s).sum() > 1 else 0.0
 
-    # -- 2. phrase boundaries
-    all_durs = [s.duration for w in words for s in w.syllables]
-    med_dur = float(np.median(all_durs)) if all_durs else 0.2
+    # -- 2. phrase boundaries (two-stage sequential prosodic model; phrasing.py)
     boundaries: dict[int, tuple[bool, str]] = {}  # i -> (uncertain, reason) for boundary after word i
-    for i in range(n - 1):
-        w, nxt = words[i], words[i + 1]
-        cues, score = [], 0.0
-        if gap[i] >= T["long_pause"]:
-            boundaries[i] = (gap[i] < T["sure_pause"], f"pause of {gap[i]:.2f} s")
-            continue
-        # a shorter pause is one cue among several: GAT 2 allows pauses inside a phrase
-        if gap[i] > 0:
-            score += T["w_pause"]
-            cues.append(f"pause ({gap[i]:.2f} s)")
-        if w.syllables and w.syllables[-1].duration / med_dur >= T["lengthening"]:
-            score += T["w_lengthening"]
-            cues.append(f"final syllable lengthened ×{w.syllables[-1].duration / med_dur:.1f}")
-        before, after = track.window(w.end - 0.15, w.end), track.window(nxt.start, nxt.start + 0.15)
-        if len(before) and len(after) and after[:3].mean() - before[-3:].mean() >= T["reset"]:
-            score += T["w_reset"]
-            cues.append(f"pitch reset +{after[:3].mean() - before[-3:].mean():.1f} st")
-        if T["w_punct"] > 0 and PUNCT.search(w.text):
-            score += T["w_punct"]
-            cues.append("punctuation from speech recognition")
-        if score >= T["boundary_score"]:
-            boundaries[i] = (score < T["boundary_score"] + 0.5, "; ".join(cues))
+    if n > 1:
+        gaps, word_durs = phrasing.gap_features(words, track, pitch, intensity, f0_ref, gap_silences=gap)
+        b_probs = phrasing.score_gaps(gaps, word_durs)
+        b_thr = T["boundary_prob"]
+        for i, (g, pr) in enumerate(zip(gaps, b_probs)):
+            if gap[i] >= T["long_pause"]:
+                boundaries[i] = (gap[i] < T["sure_pause"], f"pause of {gap[i]:.2f} s")
+                continue
+            eff_pr = float(pr)
+            cues = []
+            if gap[i] > 0:
+                cues.append(f"pause ({gap[i]:.2f} s)")
+            if g["rel_len"] >= T["lengthening"]:
+                cues.append(f"final lengthening ×{g['rel_len']:.1f}")
+            if g["anacrusis"] >= 0.30:
+                cues.append("faster next onset")
+            if g["f0_up"] >= T["reset"]:
+                cues.append(f"pitch reset +{g['f0_up']:.1f} st")
+            if g["cwt_mult"] >= 0.35:
+                cues.append("prosodic boundary valley")
+            if T["w_punct"] > 0 and PUNCT.search(words[i].text):
+                logit = np.log(np.clip(eff_pr, 1e-4, 1.0 - 1e-4) / np.clip(1.0 - eff_pr, 1e-4, 1.0 - 1e-4))
+                eff_pr = float(1.0 / (1.0 + np.exp(-(logit + T["w_punct"]))))
+                cues.append("punctuation from speech recognition")
+            if eff_pr >= b_thr:
+                detail = "; ".join(cues) if cues else "prosodic contour discontinuity"
+                boundaries[i] = (eff_pr < min(0.88, b_thr + 0.14), f"{detail} (p={eff_pr:.0%})")
 
     # phrases = runs of word indices
     phrases, cur = [], []

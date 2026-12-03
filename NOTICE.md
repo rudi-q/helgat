@@ -24,6 +24,10 @@ Because of the aligner's licence, **helgat as a whole can only be used for non-c
 | torch, torchaudio, NumPy | BSD-style |
 | ffmpeg (external program, not a Python dependency) | LGPL/GPL, depending on the build |
 
+## Learned parameters
+
+`src/helgat/speech2gat2/phrasing.py` and `src/helgat/speech2gat2/contour.py` contain small numerical weight arrays fitted on 6 recordings of the Santa Barbara Corpus of Spoken American English (Du Bois et al., 2000–2005; CC BY-ND 3.0 US; see `training/README.md`). No corpus audio or transcript text is distributed.
+
 ## Test audio
 
 The clips in `tests/data` are cut from public-domain LibriVox recordings; see `tests/data/CREDITS.md`.
