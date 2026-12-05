@@ -9,7 +9,7 @@ description = "Draft GAT 2 transcripts of English speech from acoustic measureme
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE.md"]
-authors = [{ name = "Rudi K." }]
+authors = [{ name = "Rudi Kilperti" }]
 requires-python = ">=3.10"
 keywords = ["GAT 2", "prosody", "transcription", "speech", "intonation", "linguistics", "phonetics"]
 classifiers = [
