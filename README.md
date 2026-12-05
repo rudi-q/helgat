@@ -39,11 +39,11 @@ print(t)
 
 ## Status
 
-**Experimental (0.4.0.dev0).** Evaluated on **5 held-out conversational recordings** from the Santa Barbara Corpus of Spoken American English (`SBC017`, `SBC020`, `SBC036`, `SBC040`, `SBC052`; never used for training or model selection; Cohen's κ: 0 = chance, 1 = perfect; two expert transcribers agree at about 0.8):
+**Experimental (0.5.0).** Evaluated on **5 held-out conversational recordings** from the Santa Barbara Corpus of Spoken American English (`SBC017`, `SBC020`, `SBC036`, `SBC040`, `SBC052`; never used for training or model selection; Cohen's κ: 0 = chance, 1 = perfect; two expert transcribers agree at about 0.8):
 
 | Held-out Santa Barbara Corpus (5 unseen recordings) | Agreement (95 % bootstrap CI) |
 |---|---|
-| Phrase boundaries (prosody only, default) | **κ 0.57** (0.48–0.65; F1 0.63, precision 73 %, recall 55 %; up from 0.40 with the earlier pause-heavy rule) |
+| Phrase boundaries (prosody only, default) | **κ 0.57** (0.48–0.65; F1 0.63, precision 73 %, recall 55 %; up from 0.40 in 0.4.0) |
 | Phrase boundaries (`use_punctuation=True`) | **κ 0.70** (0.64–0.75; F1 0.75, precision 76 %, recall 73 %) |
 | Pause presence | **κ 0.53** (0.48–0.58); pauses shorter than about 0.2 s are usually missed |
 | Pause-length class (`< 0.2 s` micropause vs longer) | **κ 0.17** (0.11–0.27; accuracy 62 %) |

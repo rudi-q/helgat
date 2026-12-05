@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use helgat, please cite it as below, and cite GAT 2 itself."
 title: "helgat: Heuristic English Labeller for GAT Annotation of Talk"
-version: 0.4.0.dev0
+version: 0.5.0
 date-released: 2026-11-24
 license: GPL-3.0-or-later
 authors:

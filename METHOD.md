@@ -1,6 +1,6 @@
 # Automatic GAT 2 transcription: method
 
-Technical description of the automatic GAT 2 engine in this package (`src/helgat/speech2gat2/`), written so it can be cited from, defended, and reproduced. Every number below was copied from the code and checked against it on 2026-12-03 (`helgat 0.4.0.dev0`). **If the code changes, update this file in the same commit.**
+Technical description of the automatic GAT 2 engine in this package (`src/helgat/speech2gat2/`), written so it can be cited from, defended, and reproduced. Every number below was copied from the code and checked against it on 2026-12-03 (helgat 0.5.0). **If the code changes, update this file in the same commit.**
 
 ## Contents
 
@@ -190,7 +190,7 @@ The engine was built in iterations, each tested on clips with a known answer:
 8. **Version 0.2.0, after a first look at real speech** (a TEDx talk): dictionary-stressed syllable capitals via CMUdict, pitch-jump arrows restricted to the focus-accented word, whole-recording pitch reference for `start`/`end` windows, and a single shared package engine.
 9. **Version 0.3.0, after benchmarking:** pause made one weighted cue among several (tuned with punctuation on 6 Santa Barbara recordings; held-out boundary κ 0.57 → 0.66) and final pitch widened to 0.5 s; `cpu_threads` option added.
 10. **Version 0.4.0 baseline, final pitch and opt-in punctuation:** pitch rules decide clear rises/falls and `contour.py` (15-feature logistic regression) decides ambiguous phrase ends. Recognised punctuation was made opt-in (`use_punctuation=False` by default) because it reflects grammar as well as sound; without punctuation, the 3-cue additive boundary heuristic dropped from held-out κ 0.66 to 0.40 (recall 35 %).
-11. **Version 0.4.0 prosodic phrasing upgrade and 6-fold `SBC TUNE` ablation.** To recover non-pause prosodic boundaries without text cues, five candidate components were evaluated strictly via **6-fold recording-disjoint cross-validation on the 6 `SBC TUNE` recordings** (`SBC005`, `SBC007`, `SBC025`, `SBC028`, `SBC041`, `SBC043`; never touching the 5 held-out `TEST` recordings; reproducible via `training/ablation_cv.py`):
+11. **Version 0.5.0: prosodic phrasing model and 6-fold `SBC TUNE` ablation.** To recover non-pause prosodic boundaries without text cues, five candidate components were evaluated strictly via **6-fold recording-disjoint cross-validation on the 6 `SBC TUNE` recordings** (`SBC005`, `SBC007`, `SBC025`, `SBC028`, `SBC041`, `SBC043`; never touching the 5 held-out `TEST` recordings; reproducible via `training/ablation_cv.py`):
 
 | Configuration (6-fold recording-disjoint CV on `SBC TUNE` only) | Boundary κ (F1) | Pause κ | Pause-len κ | Final pitch κ | Decision |
 |---|---|---|---|---|---|
@@ -223,7 +223,7 @@ Public-domain LibriVox readings and Praat-manipulated versions (`tests/data/CRED
 
 Scored once after freezing all code and weights on the **5 unseen SBCSAE recordings** (`SBC017`, `SBC020`, `SBC036`, `SBC040`, `SBC052`; 97 windows, ~75 minutes of conversation; 95 % bootstrap CIs over recordings; `sbc/score_v04.py` protocol):
 
-| Metric | 0.4.0 baseline (prosody only) | Current 0.4.0.dev0 (prosody only) | Current 0.4.0.dev0 (`use_punctuation=True`) | Two human experts (same audio) |
+| Metric | 0.4.0 baseline (prosody only) | 0.5.0 (prosody only) | 0.5.0 (`use_punctuation=True`) | Two human experts (same audio) |
 |---|---|---|---|---|
 | **Phrase boundaries (κ)** | 0.40 (0.32–0.48) | **0.57** (0.48–0.65; F1 0.63, P 73 %, R 55 %) | **0.70** (0.64–0.75; F1 0.75, P 76 %, R 73 %; vs 0.66 baseline) | 0.83 |
 | **Pause presence (κ)** | 0.53 (0.48–0.58) | **0.53** (0.48–0.58) | **0.53** (0.48–0.58) | 0.84 |

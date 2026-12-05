@@ -13,7 +13,7 @@ from .api import Line, Symbol, SyllableInfo, Transcript, WordInfo, transcribe
 from .engine import WEIGHTS
 from .rules import THRESHOLDS
 
-__version__ = "0.4.0.dev0"
+__version__ = "0.5.0"
 
 __all__ = [
     "transcribe",
