@@ -131,6 +131,7 @@ A runnable notebook with outputs is in [`examples/quickstart.ipynb`](examples/qu
 | `str(t)`, `print(t)` | The GAT 2 text |
 | `t.explain()` | Prints the transcript, then every symbol with the measurement behind it; `(?)` marks uncertain decisions |
 | `t.to_dict()`, `t.to_json(path=None)` | Everything as plain data or JSON (optionally saved to `path`) |
+| `Transcript.from_json(path_or_string)`, `Transcript.from_dict(d)` | Load a saved transcript back. Store transcripts you will reuse: separate sessions can recognise a few words differently |
 | Display in Jupyter | Rendered transcript: reasons on hover, uncertain symbols with a dotted underline |
 
 ### `Line`, `Symbol`, `WordInfo`, `SyllableInfo`

@@ -103,6 +103,16 @@ def test_json_round_trip():
     assert d["weights"] == speech2gat2.WEIGHTS
 
 
+def test_saved_transcript_loads_back(speech, tmp_path):
+    path = tmp_path / "t.json"
+    speech.to_json(path)
+    for source in (path, str(path), speech.to_json()):
+        loaded = speech2gat2.Transcript.from_json(source)
+        assert loaded.to_json() == speech.to_json()
+        assert loaded.text == speech.text and isinstance(loaded.lines[0], speech2gat2.Line)
+        assert loaded._repr_html_() == speech._repr_html_()
+
+
 def test_html_rendering(speech):
     html = speech._repr_html_()
     assert "KILLS" in html and "title=" in html and "dotted" in html

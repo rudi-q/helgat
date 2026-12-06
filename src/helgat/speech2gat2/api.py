@@ -102,6 +102,28 @@ class Transcript:
             Path(path).write_text(s, encoding="utf-8")
         return s
 
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> Transcript:
+        """Rebuild a transcript from `to_dict()` output."""
+        d = dict(d)
+        lines = [Line(**{**ln, "symbols": [Symbol(**s) for s in ln.get("symbols", [])]}) for ln in d.pop("lines")]
+        words = [WordInfo(**{**w, "syllables": [SyllableInfo(**y) for y in w.get("syllables", [])]})
+                 for w in d.pop("words")]
+        return cls(lines=lines, words=words, **d)
+
+    @classmethod
+    def from_json(cls, source: str | Path) -> Transcript:
+        """Load a transcript saved with `to_json`: a file path or a JSON string.
+
+        A stored transcript stays exactly as it was transcribed, which matters because separate
+        sessions can recognise a few words differently (see the README).
+        """
+        if isinstance(source, str) and source.lstrip().startswith("{"):
+            text = source
+        else:
+            text = Path(source).read_text(encoding="utf-8")
+        return cls.from_dict(json.loads(text))
+
     def explain(self) -> None:
         """Print the transcript, then every symbol with the measurement behind it."""
         print(self.text)

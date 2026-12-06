@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## Unreleased (0.5.1.dev0)
+
+- `Transcript.from_json(path_or_string)` and `Transcript.from_dict(d)` load a saved transcript back, so a stored transcript can be reused exactly as it was made (separate sessions can recognise a few words differently).
+
+## 0.5.0 (2026-12-05)
 
 - **Sequential prosodic phrase-boundary detector (`phrasing.py`, prosody only by default).** Replaces the 3-cue additive boundary rule with a two-stage prosodic boundary detector combining measured silences, CMUdict intrinsic-phoneme-normalised pre-boundary lengthening, post-boundary anacrusis, speaker-normalised pitch reset, edge intensity/creak cues, and multi-scale Continuous Wavelet Transform (CWT) boundary valleys (Suni et al., 2017), trained on 6 Santa Barbara Corpus tuning recordings (`SBC TUNE`) via out-of-fold sequential stacking. Recognised punctuation is an opt-in cue (`transcribe(..., use_punctuation=True)`), since it reflects grammar as well as sound. On the 5 unseen held-out Santa Barbara recordings (`SBC TEST`), boundary κ rises from **0.40 → 0.57** prosody-only (95 % CI 0.48–0.65; precision 73 %) and from **0.66 → 0.70** with `use_punctuation=True`, while keeping pause presence at **κ 0.53** and pause-length class (`< 0.2 s` vs longer) at **κ 0.17**.
 - **Final pitch (`contour.py`):** pitch rules decide clear cases (high rise → `?`, fall to the bottom 10 % of the range → `.`); a 15-feature convex L2 logistic-regression classifier trained on `SBC TUNE` (no text features) decides ambiguous endings. Held-out Santa Barbara final-pitch κ is **0.17** across 822 matched phrase ends (vs 0.20 across 501 mostly turn-final pauses under the earlier pause-heavy boundary rule, and 0.14 in 0.3.0).
