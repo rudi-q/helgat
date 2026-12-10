@@ -1,6 +1,6 @@
 # Notices
 
-helgat is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (see `LICENSE`). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
+helgat is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (see `LICENSE`). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
 
 ## Models downloaded at runtime
 
@@ -11,7 +11,7 @@ helgat doesn't bundle any model. On first use, two models are downloaded and cac
 | **MMS forced aligner** (Meta, via torchaudio `MMS_FA`) | Word timing | **CC BY-NC 4.0: non-commercial use only** |
 | Whisper `base.en` (OpenAI, converted by SYSTRAN for faster-whisper) | Speech recognition | MIT |
 
-Because of the aligner's licence, **helgat as a whole can only be used for non-commercial purposes** (research, teaching, personal use), even though helgat's own code is GPL.
+Because of the aligner's licence, **helgat as a whole can only be used for non-commercial purposes** (research, teaching, personal use), even though helgat's own code is AGPL.
 
 ## Dependencies
 

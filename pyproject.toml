@@ -7,7 +7,7 @@ name = "helgat"
 version = "0.5.1.dev0"
 description = "Draft GAT 2 transcripts of English speech from acoustic measurements (experimental)."
 readme = "README.md"
-license = "GPL-3.0-or-later"
+license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE.md"]
 authors = [{ name = "Rudi Kilperti" }]
 requires-python = ">=3.10"

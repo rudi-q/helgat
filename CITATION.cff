@@ -3,7 +3,7 @@ message: "If you use helgat, please cite it as below, and cite GAT 2 itself."
 title: "helgat: Heuristic English Labeller for GAT Annotation of Talk"
 version: 0.5.0
 date-released: 2026-12-05
-license: GPL-3.0-or-later
+license: AGPL-3.0-or-later
 authors:
   - family-names: Kilperti
     given-names: Rudi

@@ -205,7 +205,7 @@ Errors (missing or undecodable file, no speech, missing ffmpeg) are printed as o
 
 ## Licensing
 
-- **helgat's code:** [GPL-3.0-or-later](LICENSE). Two of its dependencies, Parselmouth and the `cmudict` package, are GPL-3.0-or-later.
+- **helgat's code:** [AGPL-3.0-or-later](LICENSE). Two of its dependencies, Parselmouth and the `cmudict` package, are GPL-3.0-or-later.
 - **The MMS forced-aligner model** that helgat downloads at runtime is **CC BY-NC 4.0: non-commercial use only.** helgat can therefore only be used for non-commercial purposes such as research, teaching or personal use.
 - **Other components:** Whisper and faster-whisper are MIT; PyTorch, torchaudio and NumPy are BSD-style; pyphen is GPL/LGPL/MPL. The CMU Pronouncing Dictionary *data* is BSD-style, but the `cmudict` Python package is GPL-3.0-or-later.
 - **Phrase-boundary and final-pitch classifiers:** trained on 6 recordings of the Santa Barbara Corpus of Spoken American English (Du Bois et al., CC BY-ND 3.0 US). Only learned numerical weights are shipped, no corpus data (`training/`).
@@ -227,7 +227,7 @@ The tests run on public-domain speech plus Praat-manipulated versions with known
 helgat/
 ├── pyproject.toml
 ├── README.md, METHOD.md            usage; full technical description
-├── LICENSE, NOTICE.md              GPL-3.0-or-later; model and dependency licences
+├── LICENSE, NOTICE.md              AGPL-3.0-or-later; model and dependency licences
 ├── CHANGELOG.md, CONTRIBUTING.md, CITATION.cff
 ├── src/helgat/speech2gat2/
 │   ├── __init__.py                 public API
