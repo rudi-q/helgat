@@ -1,0 +1,145 @@
+---
+title: "Line, Symbol, WordInfo, SyllableInfo"
+description: "The parts of a transcript"
+---
+
+```python
+from helgat.speech2gat2 import Line, Symbol, WordInfo, SyllableInfo
+```
+
+All four are plain dataclasses. All times are in seconds of the source audio.
+
+## Line
+
+One line of the transcript: an intonation phrase, or a pause between phrases.
+
+<ResponseField name="number" type="int">
+  The line number (`1` for `001`).
+</ResponseField>
+
+<ResponseField name="text" type="str">
+  The line's content without number and speaker, for example `"execution KILLS instantly?"`.
+</ResponseField>
+
+<ResponseField name="start" type="float">
+  Start time.
+</ResponseField>
+
+<ResponseField name="end" type="float">
+  End time.
+</ResponseField>
+
+<ResponseField name="is_pause" type="bool">
+  `True` for a pause line such as `(-)`.
+</ResponseField>
+
+<ResponseField name="symbols" type="list[Symbol]">
+  The words and GAT 2 symbols of the line, in order.
+</ResponseField>
+
+## Symbol
+
+One element of a GAT 2 line.
+
+<ResponseField name="text" type="str">
+  As written in the transcript: `execution`, `KILLS`, `?`, `(-)`, `↑`.
+</ResponseField>
+
+<ResponseField name="kind" type="str">
+  One of the kinds below.
+</ResponseField>
+
+<ResponseField name="reason" type="str | None">
+  The measurement behind the symbol, in words. `None` for plain words.
+</ResponseField>
+
+<ResponseField name="uncertain" type="bool">
+  `True` when the decision was close to a threshold: check it by ear.
+</ResponseField>
+
+<ResponseField name="start" type="float | None">
+  Start time.
+</ResponseField>
+
+<ResponseField name="end" type="float | None">
+  End time.
+</ResponseField>
+
+| `kind` | Example |
+|---|---|
+| `word` | `execution` |
+| `accent` | `KILLS`, `huMANE`: the word with the focus accent, accented syllable in capitals |
+| `final` | `?` `,` `-` `;` `.` |
+| `pause` | `(.)` `(-)` `(--)` `(---)` `(1.8)` |
+| `jump` | `↑` `↓` |
+
+```python
+t.lines[0].symbols[-1]
+# Symbol(text='?', kind='final',
+#        reason="final pitch rising high: rose 6.4 st towards the end of the phrase, ending at 80% of the speaker's range (clear high rise). Phrase boundary: pause (0.29 s) (p=82%)",
+#        uncertain=False, start=1.285, end=1.808)
+```
+
+## WordInfo
+
+A recognised word with its timing, prominence and syllables.
+
+<ResponseField name="text" type="str">
+  The word.
+</ResponseField>
+
+<ResponseField name="start" type="float">
+  Start time (from the forced aligner).
+</ResponseField>
+
+<ResponseField name="end" type="float">
+  End time.
+</ResponseField>
+
+<ResponseField name="prominence" type="float | None">
+  The prominence of the word's strongest syllable.
+</ResponseField>
+
+<ResponseField name="syllables" type="list[SyllableInfo]">
+  The word's syllables, detected acoustically.
+</ResponseField>
+
+## SyllableInfo
+
+Acoustic measurements of one syllable.
+
+<ResponseField name="start" type="float">
+  Start time.
+</ResponseField>
+
+<ResponseField name="end" type="float">
+  End time.
+</ResponseField>
+
+<ResponseField name="peak" type="float">
+  Time of the syllable nucleus.
+</ResponseField>
+
+<ResponseField name="f0_st" type="float | None">
+  Maximum pitch in semitones relative to the speaker's median.
+</ResponseField>
+
+<ResponseField name="intensity_db" type="float | None">
+  Mean intensity in dB.
+</ResponseField>
+
+<ResponseField name="prominence" type="float | None">
+  Weighted z-score of pitch, intensity and duration (see [`WEIGHTS`](/api-reference/constants)).
+</ResponseField>
+
+## Example: a table of accents
+
+```python
+rows = [
+    (line.number, s.text, s.uncertain)
+    for line in t.lines
+    for s in line.symbols
+    if s.kind == "accent"
+]
+# [(1, 'KILLS', True), (3, 'LIFE', True), (5, 'huMANE', False), …]
+```

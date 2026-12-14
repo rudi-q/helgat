@@ -1,0 +1,73 @@
+---
+title: "Audio input"
+description: "Files, arrays and Praat sounds, and how to get good recordings"
+---
+
+`transcribe()` accepts three kinds of input. All of them are mixed to mono and resampled to 16 kHz the same way, so a WAV and a lossless FLAC of the same audio give the same result.
+
+<Tabs>
+  <Tab title="File path">
+    ```python
+    t = speech2gat2.transcribe("recording.wav")
+    t = speech2gat2.transcribe("interview.m4a")
+    ```
+
+    WAV is read directly. MP3, M4A, FLAC, OGG and other formats are decoded with [ffmpeg](https://ffmpeg.org), which must be on the PATH.
+  </Tab>
+  <Tab title="NumPy array">
+    ```python
+    import soundfile as sf   # pip install soundfile (not a helgat dependency)
+
+    samples, sr = sf.read("recording.flac")
+    t = speech2gat2.transcribe(samples, sample_rate=sr)
+    ```
+
+    `sample_rate` is required. Arrays can be 1-D, or 2-D with channels (they are averaged). Floats are expected in [−1, 1]; integer arrays (for example int16 PCM) are scaled from their type's full range.
+  </Tab>
+  <Tab title="Praat sound">
+    ```python
+    import parselmouth
+
+    snd = parselmouth.Sound("recording.wav")
+    t = speech2gat2.transcribe(snd)
+    ```
+  </Tab>
+</Tabs>
+
+## Getting a good recording
+
+helgat works from pitch, loudness and timing, so anything that distorts those changes the transcript.
+
+- **One speaker.** helgat doesn't separate speakers or handle overlapping talk; everything is written as one speaker `S:`.
+- **A quiet room.** Even quiet background noise changes some decisions. At 30 dB signal-to-noise ratio phrase boundaries mostly survive, but about a third of final-pitch symbols flip.
+- **No audio processing.** Echo cancellation, noise suppression and automatic gain (common in browsers and meeting apps) change loudness and pitch cues. Switch them off if you can.
+- **Lossless formats when possible.** MP3 or OGG versions of a recording can give slightly different symbols than the WAV, because compression changes the audio.
+- **Telephone audio** (300–3400 Hz) mostly hurts accents and final pitch.
+- **English only.** Other languages give a `UserWarning` about low recognition confidence, and the draft is unreliable.
+
+## Long recordings
+
+Long recordings work in one call. Forced alignment runs on pieces of about 30 s, cut between words, so memory stays bounded. A 6-minute talk took about 2 minutes and 3.3 GB of memory on a laptop CPU.
+
+To follow progress, pass a callback:
+
+```python
+def show(step, frac=None, detail=None):
+    print(step, f"{frac:.0%}" if frac is not None else "", detail or "")
+
+t = speech2gat2.transcribe("talk.wav", progress=show)
+```
+
+The steps are `acoustics`, `load_asr`, `transcribe`, `load_aligner`, `align` and `syllables`.
+
+## Speed
+
+Speech recognition runs on the CPU. By default it uses half the logical cores, between 4 and 8; set `cpu_threads` to change that:
+
+```python
+t = speech2gat2.transcribe("recording.wav", cpu_threads=2)
+```
+
+## Non-speech
+
+Pure tones and noise are rejected with a `ValueError`. Music can still produce a made-up transcript, so don't run helgat on recordings with music.

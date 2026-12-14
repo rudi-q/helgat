@@ -1,0 +1,40 @@
+---
+title: "Saving transcripts"
+description: "Store a transcript as JSON and load it back exactly as it was"
+---
+
+## Why save transcripts
+
+Running helgat twice **in the same Python session** gives the same output. Separate sessions, however, can recognise a few words differently (for an 86-second phone call, between 217 and 231 words across runs), probably because of tiny rounding differences in multi-threaded computation. The GAT 2 draft can then differ slightly too.
+
+If you need exactly the same transcript again, for an analysis, an experiment or a paper, **save it once and load it**, instead of transcribing again.
+
+## Save
+
+```python
+t = speech2gat2.transcribe("recording.wav")
+t.to_json("recording.gat2.json")      # also returns the JSON string
+```
+
+`to_json()` writes everything: the text, every line and symbol with its measurement, every word with its syllables, the window, the speaker's median pitch, the recognition confidence and the thresholds and weights used. `to_dict()` returns the same as plain Python data.
+
+From the command line:
+
+```bash
+speech2gat2 recording.wav --json recording.gat2.json
+```
+
+## Load
+
+<Note>
+  Loading was added after 0.5.0. Install the [development version](/installation) to use it.
+</Note>
+
+```python
+from helgat.speech2gat2 import Transcript
+
+t = Transcript.from_json("recording.gat2.json")   # a path or a JSON string
+t = Transcript.from_dict(data)                    # output of to_dict()
+```
+
+The loaded transcript is a full `Transcript`: `print(t)`, `t.explain()`, `t.lines` and the Jupyter rendering all work as before.

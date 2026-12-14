@@ -1,0 +1,48 @@
+---
+title: "Limitations"
+description: "What helgat doesn't do, and where it goes wrong"
+---
+
+## Scope
+
+- **One speaker** per recording. No speaker separation and no overlapping talk.
+- **English only.**
+- **Clean recordings.** Even quiet background noise changes some decisions. See [Audio input](/guides/audio-input#getting-a-good-recording).
+- **Basic-level GAT 2**, plus the pitch jumps `↑` `↓` from the fine transcript.
+
+**Not marked:** secondary accents, lengthening `:`, loudness and tempo (`<<f>>`, `<<all>>` …), register, voice quality, breathing, laughter, overlap and latching.
+
+## Known weaknesses
+
+<AccordionGroup>
+  <Accordion title="Final pitch">
+    The weakest part: held-out κ 0.17 across 822 phrase ends. Near-level endings are usually written as falls.
+  </Accordion>
+  <Accordion title="Focus accents">
+    Prominence uses pitch **height**, not the shape of the pitch movement, and doesn't correct for declination or phrase-final lengthening, so accents lean towards early words. Only one accent per phrase.
+  </Accordion>
+  <Accordion title="Stress on the wrong syllable">
+    Which **word** carries the accent is decided from the sound, but which **syllable** gets the capitals comes from the CMU Pronouncing Dictionary. A deliberately shifted stress ("I said EXport, not IMport") still lands on the dictionary syllable.
+  </Accordion>
+  <Accordion title="Syllables">
+    Syllables are detected acoustically from intensity peaks, so counts can be off: "didn't" often gets two.
+  </Accordion>
+  <Accordion title="Short pauses and pause classes">
+    Pauses shorter than about 0.2 s are usually missed, although silences from 0.13 s count in principle. The pause-length classes agree only weakly with experts (κ 0.17).
+  </Accordion>
+  <Accordion title="Pitch range of very short clips">
+    The speaker's range comes from the audio you pass in. A standalone one- or two-word clip doesn't have enough speech for a reliable range. Keep a speaker's items in one file and use [windows](/guides/windows).
+  </Accordion>
+  <Accordion title="Fixed pitch limits">
+    The pitch floor and ceiling are fixed at 60–500 Hz rather than adapted to the speaker.
+  </Accordion>
+  <Accordion title="Words">
+    Whisper drops fillers, hesitations and repairs that GAT 2 would keep, and may adapt words to more standard spelling.
+  </Accordion>
+  <Accordion title="Music and lossy audio">
+    Music can still produce a made-up transcript. MP3 or OGG versions of a recording can give slightly different symbols than the WAV.
+  </Accordion>
+  <Accordion title="Run-to-run differences">
+    Separate Python sessions can recognise a few words differently. [Save transcripts](/guides/saving-transcripts) you need to reuse.
+  </Accordion>
+</AccordionGroup>

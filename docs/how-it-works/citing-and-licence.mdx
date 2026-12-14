@@ -1,0 +1,42 @@
+---
+title: "Citing and licence"
+description: "How to cite helgat, and the licences of its parts"
+---
+
+## Citing
+
+If you use helgat in your work, please cite it using [`CITATION.cff`](https://github.com/rudi-q/helgat/blob/main/CITATION.cff) (GitHub's *Cite this repository* button gives APA and BibTeX), together with the version you used (`speech2gat2.__version__`). Please also cite GAT 2:
+
+- Selting, M., et al. (2009). Gesprächsanalytisches Transkriptionssystem 2 (GAT 2). *Gesprächsforschung, 10*, 353–402.
+- Couper-Kuhlen, E., & Barth-Weingarten, D. (2011). A system for transcribing talk-in-interaction: GAT 2. *Gesprächsforschung, 12*, 1–51.
+
+## Licence
+
+<Warning>
+  **Non-commercial use only.** The MMS forced-aligner model that helgat downloads at runtime is licensed CC BY-NC 4.0, so helgat as a whole may only be used for non-commercial purposes such as research, teaching or personal use.
+</Warning>
+
+| Part | Licence |
+|---|---|
+| helgat's code | [AGPL-3.0-or-later](https://github.com/rudi-q/helgat/blob/main/LICENSE) |
+| MMS forced-aligner model (Meta, via torchaudio) | CC BY-NC 4.0, non-commercial |
+| Whisper `base.en`, faster-whisper, CTranslate2 | MIT |
+| praat-parselmouth, `cmudict` package | GPL-3.0-or-later |
+| CMU Pronouncing Dictionary data | BSD-style |
+| pyphen | GPL-2.0+ / LGPL-2.1+ / MPL-1.1 |
+| PyTorch, torchaudio, NumPy | BSD-style |
+| ffmpeg (external program) | LGPL/GPL, depending on the build |
+
+**Trained models:** the phrase-boundary and final-pitch classifiers were trained on 6 recordings of the Santa Barbara Corpus of Spoken American English (Du Bois et al., CC BY-ND 3.0 US). Only learned numerical weights are shipped, no corpus data.
+
+**Test audio:** public-domain LibriVox recordings ([credits](https://github.com/rudi-q/helgat/blob/main/tests/data/CREDITS.md)).
+
+The full list is in [`NOTICE.md`](https://github.com/rudi-q/helgat/blob/main/NOTICE.md).
+
+## References
+
+- de Jong, N. H., & Wempe, T. (2009). Praat script to detect syllable nuclei and measure speech rate automatically. *Behavior Research Methods, 41*(2), 385–390.
+- Suni, A., Šimko, J., Aalto, D., & Vainio, M. (2017). Hierarchical representation and estimation of prosody using continuous wavelet transform. *Computer Speech & Language, 45*, 123–136.
+- Wightman, C. W., Shattuck-Hufnagel, S., Ostendorf, M., & Price, P. J. (1992). Segmental durations in the vicinity of prosodic phrase boundaries. *Journal of the Acoustical Society of America, 91*(3), 1707–1717.
+
+More in [`METHOD.md`](https://github.com/rudi-q/helgat/blob/main/METHOD.md#13-references).

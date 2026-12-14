@@ -1,0 +1,74 @@
+---
+title: "Quickstart"
+description: "Your first GAT 2 transcript in a few lines"
+---
+
+<Steps>
+  <Step title="Transcribe a recording">
+    ```python
+    from helgat import speech2gat2
+
+    t = speech2gat2.transcribe("recording.wav")
+    ```
+
+    Any format ffmpeg can read works (WAV without ffmpeg). Use a recording of one speaker, as clean as you can get it.
+  </Step>
+
+  <Step title="Read the transcript">
+    ```python
+    print(t)
+    ```
+
+    ```text
+    001   S:  execution KILLS instantly?
+    002       (-)
+    003       LIFE imprisonment kills by degrees.
+    ```
+
+    In Jupyter, just evaluate `t`: the transcript is rendered with the measurement behind each symbol on hover, and uncertain symbols get a dotted underline.
+  </Step>
+
+  <Step title="See why each symbol was chosen">
+    ```python
+    t.explain()
+    ```
+
+    This prints the transcript, then every symbol with the measurement behind it. `(?)` marks decisions that were close to a threshold: check those by ear first.
+  </Step>
+
+  <Step title="Work with the result">
+    ```python
+    t.lines[0].text          # 'execution KILLS instantly?'
+    t.lines[0].symbols[-1]   # Symbol(text='?', kind='final', reason='final pitch rising high: …', …)
+    t.asr_confidence         # how sure speech recognition was (0–1)
+    t.to_json("recording.gat2.json")
+    ```
+  </Step>
+</Steps>
+
+## Only part of a recording
+
+```python
+part = speech2gat2.transcribe("recording.mp3", start=3.2, end=5.0)
+```
+
+Times in the result stay in seconds of the whole recording, and the speaker's pitch range is still measured on the whole file. See [Transcribing part of a file](/guides/windows).
+
+## From the command line
+
+```bash
+speech2gat2 recording.wav
+speech2gat2 recording.mp3 --start 3.2 --end 5.0 --explain
+speech2gat2 recording.wav --json recording.gat2.json
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Reading the output" icon="book-open" href="/guides/reading-the-output">
+    What every symbol means.
+  </Card>
+  <Card title="API reference" icon="code" href="/api-reference/transcribe">
+    All parameters, return values and errors.
+  </Card>
+</CardGroup>

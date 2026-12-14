@@ -1,0 +1,51 @@
+---
+title: "Constants"
+description: "THRESHOLDS, WEIGHTS and __version__"
+---
+
+```python
+from helgat import speech2gat2
+
+speech2gat2.THRESHOLDS
+speech2gat2.WEIGHTS
+speech2gat2.__version__
+```
+
+Every transcript also keeps a copy of the values it was made with, in `Transcript.thresholds` and `Transcript.weights`, so a saved transcript records its own settings.
+
+## THRESHOLDS
+
+All decision thresholds of the GAT 2 rules.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `min_silence` | 0.13 s | Shorter silences are treated as stop closures, not pauses |
+| `long_pause` | 0.85 s | A pause this long always ends a phrase (1.20 s with `use_punctuation=True`) |
+| `sure_pause` | 1.20 s | A pause-forced boundary shorter than this is flagged uncertain (1.70 s with punctuation) |
+| `boundary_prob` | 0.45 | Probability from the phrasing model above which a phrase ends |
+| `w_punct` | 0.0 | Log-odds boost for punctuation after a word (2.35 with `use_punctuation=True`) |
+| `lengthening` | 1.35 | Pre-boundary lengthening ratio cited in explanations |
+| `reset` | 2.5 st | Upward pitch reset across a boundary cited in explanations |
+| `final_window` | 0.5 s | Final pitch is measured over the last this-much of voiced speech |
+| `level` | 1.5 st | A final movement smaller than this is level (`-`) |
+| `rise_high` | 3.5 st | A rise at least this big … |
+| `high_end` | 0.40 | … ending above this share of the speaker's range is `?` |
+| `low_end` | 0.10 | A fall ending at or below this share of the range is `.` |
+| `declination` | 0.0 | Declination correction of accent scores (0 = off; tested, didn't help) |
+| `final_confidence` | 0.55 | Final-pitch classifier probability below this is flagged uncertain |
+| `jump` | 6.0 st | A step this big between neighbouring syllables is `↑` or `↓` |
+| `accent_margin` | 0.30 z | The accented syllable must beat the runner-up by this, or it is flagged uncertain |
+
+## WEIGHTS
+
+How much each cue counts towards a syllable's prominence. Each cue is z-scored within the utterance:
+
+```python
+{"f0": 0.4, "intensity": 0.4, "duration": 0.2}
+```
+
+prominence = 0.4 · z(max pitch) + 0.4 · z(mean intensity) + 0.2 · z(duration)
+
+## \_\_version\_\_
+
+The installed version as a string, for example `"0.5.0"`. Record it with your results: output can change between versions.

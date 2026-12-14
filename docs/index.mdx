@@ -1,0 +1,60 @@
+---
+title: "Introduction"
+description: "Automatic GAT 2 transcription of English speech, measured from the audio"
+---
+
+**helgat** turns English speech into a draft **basic-level GAT 2 transcript** (Selting et al., 2009; Couper-Kuhlen & Barth-Weingarten, 2011). It shows how the words were said, not only which words were said: intonation phrases, focus accents, final pitch movements, pauses and pitch jumps. Every symbol comes with the measurement behind it.
+
+```python
+from helgat import speech2gat2
+
+t = speech2gat2.transcribe("recording.wav")
+print(t)
+```
+
+```text
+001   S:  execution KILLS instantly?
+002       (-)
+003       LIFE imprisonment kills by degrees.
+004       (--)
+005       who is the more huMANE executioner.
+```
+
+A plain transcript of the same recording would only say *execution kills instantly life imprisonment kills by degrees who is the more humane executioner*. The GAT 2 version also shows that the first phrase rises like a question (`?`), which words carry the main stress (capitals), where the speaker paused and for how long, and that the last two phrases fall to the bottom of the voice (`.`).
+
+<Note>
+  The example is from the test clip `tests/data/bet_execution.wav`, a public-domain LibriVox reading of Chekhov's *The Bet*.
+</Note>
+
+## Who it is for
+
+- **Conversation analysts and linguists** who want a first draft to correct by ear instead of transcribing prosody from scratch.
+- **Phoneticians and speech researchers** who want the measurements behind each prosodic label.
+- **Anyone working with language models and speech** who wants to give a model more than the bare words: how something was said changes what it means.
+
+## What to expect
+
+<Warning>
+  **Experimental research software.** Single speaker, English only, clean recordings. The output is a draft to check by ear, not a finished transcript. Because of a model it downloads, helgat may only be used **non-commercially** (see [Citing and licence](/how-it-works/citing-and-licence)).
+</Warning>
+
+On five conversational recordings it never saw during development, helgat agrees with expert transcribers on phrase boundaries at κ 0.57 (0.70 when speech-recognition punctuation is also used) and on pauses at κ 0.53. Final pitch and focus accents are rougher. The full figures are under [Accuracy](/how-it-works/accuracy).
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install helgat with pip and get the models.
+  </Card>
+  <Card title="Quickstart" icon="play" href="/quickstart">
+    Your first transcript in a few lines.
+  </Card>
+  <Card title="Reading the output" icon="book-open" href="/guides/reading-the-output">
+    What each GAT 2 symbol means and how helgat decides it.
+  </Card>
+  <Card title="Accuracy" icon="chart-simple" href="/how-it-works/accuracy">
+    How close helgat comes to human transcribers.
+  </Card>
+</CardGroup>
+
+## The name
+
+**H**euristic, because its core rules and symbol mappings are explicit; **E**nglish, the language it handles; **L**abeller for **G**AT **A**nnotation, because it labels speech with GAT 2 symbols; and **T**alk, because GAT 2 is a system for transcribing talk-in-interaction.
