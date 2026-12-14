@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="36" viewBox="0 0 150 36">
+  <g fill="none" stroke="#E8590C" stroke-width="3" stroke-linecap="round">
+    <path d="M4 22 Q10 6 16 16 T28 12"/>
+    <path d="M4 30 H28" stroke-opacity="0.35"/>
+  </g>
+  <text x="38" y="26" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#1B2033">helgat</text>
+</svg>

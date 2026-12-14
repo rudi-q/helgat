@@ -1,0 +1,55 @@
+---
+title: "Pipeline"
+description: "From audio to GAT 2 symbols, step by step"
+---
+
+helgat is a **hybrid acoustic-phonetic pipeline**. Pretrained neural models are used only for the words: Whisper recognises them and Meta's MMS aligner finds when each one starts and ends. Everything prosodic comes from classic signal processing in Praat, plus two small classifiers trained on conversational speech for the hardest decisions.
+
+```text
+audio (wav, mp3, m4a …)
+  → 16 kHz mono
+  → Praat via Parselmouth: pitch track (60–500 Hz), intensity
+  → Whisper base.en: words                          ┐ word layer
+  → MMS forced aligner: word start and end times    ┘ (neural)
+  → syllable nuclei from voiced intensity peaks
+  → per-syllable features → prominence
+  → phrasing model: boundary probability at every gap between words
+  → rules + final-pitch classifier → GAT 2 lines
+```
+
+<Steps>
+  <Step title="Words">
+    Whisper `base.en` (via faster-whisper) recognises the words. Segments that are clearly not speech, such as tones or noise, are dropped.
+  </Step>
+  <Step title="Word timing">
+    The words are re-timed with Meta's MMS forced aligner, in pieces of about 30 s for long audio, with fixes for word edges and pauses.
+  </Step>
+  <Step title="Measurements">
+    Praat (through Parselmouth) measures pitch (autocorrelation, 60–500 Hz), intensity, syllable nuclei (voiced intensity peaks, after de Jong & Wempe 2009) and silences.
+  </Step>
+  <Step title="Prominence">
+    Each syllable gets a prominence score: `0.4·z(max pitch) + 0.4·z(mean intensity) + 0.2·z(duration)`, z-scored within the utterance.
+  </Step>
+  <Step title="Phrasing">
+    A two-stage model estimates, at every gap between words, how likely an intonation phrase ends there. It combines 36 features: pause length, pre-boundary lengthening normalised by the expected length of each word's phonemes (CMU Pronouncing Dictionary, after Wightman et al. 1992), post-boundary anacrusis, pitch reset, intensity and creak at the edges, and multi-scale continuous wavelet transform boundary valleys (Suni et al. 2017). The second stage also sees the first stage's predictions for the neighbouring gaps.
+  </Step>
+  <Step title="GAT 2 symbols">
+    Explicit rules assign focus accents, pauses and pitch jumps. Final pitch is decided by pitch rules for clear cases and by a 15-feature logistic regression for ambiguous ones. Every symbol keeps its measurement and an uncertainty flag.
+  </Step>
+</Steps>
+
+## What is learned and what is a rule
+
+| Decision | How |
+|---|---|
+| Words, word timing | Pretrained neural models (Whisper, MMS) |
+| Phrase boundaries | Two-stage model trained on 6 Santa Barbara Corpus recordings; prosodic features only, no text |
+| Final pitch, ambiguous endings | Logistic regression trained on 1,744 expert-labelled phrase ends from the same 6 recordings; no text |
+| Final pitch, clear endings | Rules (a clear high rise is `?`, a fall to the bottom of the range is `.`) |
+| Focus accents, pauses, pitch jumps | Rules with explicit thresholds ([`THRESHOLDS`](/api-reference/constants)) |
+
+Only learned numerical weights are shipped, no corpus data. The training scripts in [`training/`](https://github.com/rudi-q/helgat/tree/main/training) regenerate them from scratch with fixed seeds.
+
+## Full details
+
+[`METHOD.md`](https://github.com/rudi-q/helgat/blob/main/METHOD.md) documents every parameter, every rule, the 6-fold tuning ablation and the trade-offs.

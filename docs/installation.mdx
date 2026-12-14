@@ -1,0 +1,80 @@
+---
+title: "Installation"
+description: "Install helgat and the models it downloads"
+---
+
+You need **Python 3.10 or newer**. WAV files work out of the box; for MP3, M4A, FLAC, OGG and other formats you also need [ffmpeg](https://ffmpeg.org) on the PATH.
+
+## Install
+
+<Tabs>
+  <Tab title="Latest release">
+    ```bash
+    pip install "helgat @ git+https://github.com/rudi-q/helgat.git@v0.5.0"
+    ```
+  </Tab>
+  <Tab title="Development version">
+    The `main` branch, with changes that are not yet in a release:
+
+    ```bash
+    pip install "helgat @ git+https://github.com/rudi-q/helgat.git"
+    ```
+  </Tab>
+  <Tab title="From a clone">
+    ```bash
+    git clone https://github.com/rudi-q/helgat.git
+    cd helgat
+    python -m venv .venv
+    source .venv/bin/activate      # Windows: .venv\Scripts\activate
+    pip install -e .
+    ```
+  </Tab>
+</Tabs>
+
+<Tip>
+  **Smaller install on Linux.** Plain `pip` brings the CUDA build of PyTorch (several GB), which helgat doesn't need. Install the CPU build first:
+
+  ```bash
+  pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+  ```
+</Tip>
+
+## The first run
+
+The first transcription downloads two models once and caches them:
+
+| Model | Used for | Size |
+|---|---|---|
+| Whisper `base.en` (faster-whisper) | Recognising the words | about 145 MB |
+| MMS forced aligner (Meta, via torchaudio) | Timing each word | about 1.2 GB |
+
+A message is logged before each download. After that, a short clip takes a few seconds.
+
+## Jupyter
+
+Select the environment you installed helgat into as the notebook's kernel (in VS Code: *Select Kernel*), or register it once:
+
+```bash
+python -m ipykernel install --user --name helgat --display-name "Python (helgat)"
+```
+
+## Kaggle and Colab
+
+helgat runs on the free CPU notebooks of both. No GPU is needed.
+
+```python
+%pip install --quiet "helgat @ git+https://github.com/rudi-q/helgat.git@v0.5.0"
+```
+
+On Kaggle, set *Settings → Accelerator* to **None** and turn *Settings → Internet* **on**, so the models can be downloaded.
+
+## Check that it works
+
+```bash
+speech2gat2 --help
+```
+
+```python
+from helgat import speech2gat2
+print(speech2gat2.__version__)
+```

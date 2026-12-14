@@ -1,0 +1,90 @@
+---
+title: "Reading the output"
+description: "What each GAT 2 symbol means and how helgat decides it"
+---
+
+helgat writes a **basic-level GAT 2 transcript**: one intonation phrase per line, with the prosody marked in the text itself.
+
+```text
+001   S:  execution KILLS instantly?
+002       (-)
+003       LIFE imprisonment kills by degrees.
+004       (--)
+005       who is the more huMANE executioner.
+```
+
+- Lines are numbered `001`, `002` …; the speaker label `S:` is on the first line (helgat assumes one speaker).
+- Words are in lower case; speech-recognition punctuation is removed.
+- Pauses between phrases get their own line.
+
+## The symbols
+
+| Symbol | Meaning | How helgat decides it |
+|---|---|---|
+| new line | Intonation phrase boundary | A pause of at least 0.85 s, or a prosodic boundary probability of at least 0.45 from the phrasing model (pause, lengthening, pitch reset, intensity, wavelet cues) |
+| `akZENT` | Focus accent | The word with the most prominent syllable in the phrase; the capitals go on its dictionary-stressed syllable |
+| `?` | Final pitch rising high | A rise of at least 3.5 semitones ending in the top 60 % of the speaker's range, or a non-falling ending the classifier reads as an appeal |
+| `,` | Rising to mid | A rise of at least 1.5 semitones |
+| `-` | Level | A change smaller than 1.5 semitones |
+| `;` | Falling to mid | Any other fall of at least 1.5 semitones |
+| `.` | Falling low | A fall of at least 1.5 semitones ending in the bottom 10 % of the speaker's range |
+| `(.)` | Micropause | Silence under 0.2 s |
+| `(-)` `(--)` `(---)` | Short, medium, long pause | 0.2–0.5 s, 0.5–0.8 s, 0.8–1.0 s |
+| `(1.4)` | Longer pause | Over 1.0 s, written as measured |
+| `↑` `↓` | Pitch jump up or down | A step of at least 6 semitones into the accented word |
+
+Final pitch is measured over the last 0.5 s of voiced speech in the phrase. Pitch rules decide the clear cases; a small classifier decides the ambiguous ones.
+
+<Note>
+  `↑` and `↓` come from the GAT 2 *fine* transcript; everything else is basic level.
+</Note>
+
+**Not marked:** secondary accents, lengthening `:`, loudness and tempo (`<<f>>`, `<<all>>` …), register, voice quality, breathing, laughter, overlap and latching.
+
+## Why each symbol was chosen
+
+Every symbol carries the measurement behind it:
+
+```python
+t.explain()
+```
+
+prints the transcript and then one line per symbol. Decisions that were close to a threshold are marked `(?)`. For the example above:
+
+```text
+001  KILLS     (?) focus accent: most prominent syllable in this phrase (z = +0.71, F0 max +3.3 st, 68 dB, 280 ms); uncertain: only 0.19 z ahead of the next syllable
+001  ?         final pitch rising high: rose 6.4 st towards the end of the phrase, ending at 80% of the speaker's range (clear high rise). Phrase boundary: pause (0.29 s) (p=82%)
+002  (-)       silence of 0.29 s between phrases
+003  LIFE      (?) focus accent: most prominent syllable in this phrase (z = +1.06, F0 max +8.9 st, 66 dB, 241 ms); uncertain: only 0.19 z ahead of the next syllable
+003  .         final pitch falling low: fell 8.3 st towards the end of the phrase, ending at 0% of the speaker's range (clear fall to the bottom of the range). Phrase boundary: pause (0.57 s); faster next onset; pitch reset +8.0 st; prosodic boundary valley (p=90%)
+```
+
+`p=82%` is the phrasing model's probability that a phrase ends there.
+
+In Jupyter, evaluating `t` renders the transcript: hover a symbol to see its measurement, and uncertain symbols have a dotted underline.
+
+In code, the same information is on each [`Symbol`](/api-reference/lines-and-symbols):
+
+```python
+for line in t.lines:
+    for s in line.symbols:
+        if s.uncertain:
+            print(line.number, s.text, "→", s.reason)
+```
+
+## What to check by ear first
+
+<AccordionGroup>
+  <Accordion title="Final pitch">
+    The weakest part (held-out κ 0.17). Near-level endings are usually written as falls. Listen to every `?`, `,`, `-`, `;` and `.` you rely on.
+  </Accordion>
+  <Accordion title="Focus accents">
+    helgat picks one accent per phrase from pitch height, loudness and length, and leans towards early words. A deliberately shifted stress ("I said EXport, not IMport") still gets capitals on the dictionary syllable.
+  </Accordion>
+  <Accordion title="Short pauses">
+    Pauses shorter than about 0.2 s are usually missed, and the short/long pause classes are rough.
+  </Accordion>
+  <Accordion title="Missing words">
+    Speech recognition drops fillers ("uh", "um"), hesitations and repairs that GAT 2 would keep, and may tidy up the spelling of what was said.
+  </Accordion>
+</AccordionGroup>

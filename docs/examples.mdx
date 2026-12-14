@@ -1,0 +1,47 @@
+---
+title: "Examples"
+description: "Notebooks and recordings to try helgat on"
+---
+
+## Quickstart notebook
+
+[`examples/quickstart.ipynb`](https://github.com/rudi-q/helgat/blob/main/examples/quickstart.ipynb) runs helgat on the test clips and shows the output, the explanations and the rendered transcript. It is saved with its outputs, so you can read it on GitHub without running it.
+
+## Recordings that come with helgat
+
+The repository has a few public-domain LibriVox readings in [`tests/data`](https://github.com/rudi-q/helgat/tree/main/tests/data), plus versions manipulated in Praat with a known answer (credits in `tests/data/CREDITS.md`):
+
+| File | What it is |
+|---|---|
+| `bet_execution.wav` | Chekhov, *The Bet*: "Execution kills instantly, life imprisonment kills by degrees…" (12.8 s) |
+| `bet_why.wav` | Another passage from *The Bet* |
+| `letter.wav` | Ferber, *Long Distance*: expressive narration with dialogue |
+| `execution_rise.wav`, `execution_fall.wav` | "Execution kills instantly" with an 8-semitone rise or fall imposed at the end |
+| `degrees_boost.wav` | A sentence with *degrees* boosted in pitch, loudness and length |
+
+```python
+from helgat import speech2gat2
+
+for name in ["execution_rise", "execution_fall"]:
+    print(speech2gat2.transcribe(f"tests/data/{name}.wav").text)
+```
+
+```text
+001   S:  execution kills INstantly?
+001   S:  execution KILLS instantly.
+```
+
+The same recording, with only the pitch at the end changed, comes out as a question or a statement. The rise also moves the focus accent to *INstantly*, because the raised pitch makes that word the most prominent one.
+
+## Comparing questions and statements
+
+Because the speaker's pitch range is measured on the whole recording, the most reliable way to compare short items (for example minimal pairs) is to record them in **one file** and transcribe each item as a window:
+
+```python
+items = {"statement": (34.1, 35.3), "question": (39.2, 40.7)}
+for label, (start, end) in items.items():
+    t = speech2gat2.transcribe("session.wav", start=start, end=end)
+    print(label, "→", t.lines[0].text)
+```
+
+See [Transcribing part of a file](/guides/windows) for why.

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "maple",
+  "name": "helgat",
+  "colors": {
+    "primary": "#E8590C",
+    "light": "#FF9354",
+    "dark": "#B8440A"
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": ["index", "installation", "quickstart", "examples", "updates"]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/reading-the-output",
+              "guides/audio-input",
+              "guides/windows",
+              "guides/punctuation",
+              "guides/saving-transcripts",
+              "guides/command-line"
+            ]
+          },
+          {
+            "group": "API reference",
+            "pages": [
+              "api-reference/transcribe",
+              "api-reference/transcript",
+              "api-reference/lines-and-symbols",
+              "api-reference/constants"
+            ]
+          },
+          {
+            "group": "How it works",
+            "pages": [
+              "how-it-works/pipeline",
+              "how-it-works/accuracy",
+              "how-it-works/limitations",
+              "how-it-works/citing-and-licence"
+            ]
+          }
+        ]
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "GitHub",
+          "href": "https://github.com/rudi-q/helgat",
+          "icon": "github"
+        },
+        {
+          "anchor": "Method (METHOD.md)",
+          "href": "https://github.com/rudi-q/helgat/blob/main/METHOD.md",
+          "icon": "flask"
+        },
+        {
+          "anchor": "Bug reports",
+          "href": "https://github.com/rudi-q/helgat/issues",
+          "icon": "bug"
+        }
+      ]
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Star on GitHub",
+        "href": "https://github.com/rudi-q/helgat",
+        "icon": "star"
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/rudi-q/helgat"
+    }
+  },
+  "contextual": {
+    "options": ["copy", "view"]
+  },
+  "seo": {
+    "indexing": "navigable"
+  },
+  "metadata": {
+    "description": "helgat turns English speech into a draft GAT 2 transcript: intonation phrases, focus accents, final pitch, pauses and pitch jumps, measured from the audio.",
+    "keywords": "GAT 2, prosody, intonation, transcription, conversation analysis, phonetics, Praat, Whisper, Python"
+  }
+}

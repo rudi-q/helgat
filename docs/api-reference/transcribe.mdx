@@ -1,0 +1,77 @@
+---
+title: "transcribe()"
+description: "Draft a basic-level GAT 2 transcript of English speech"
+---
+
+```python
+speech2gat2.transcribe(
+    audio,
+    start=None,
+    end=None,
+    *,
+    sample_rate=None,
+    progress=None,
+    cpu_threads=None,
+    use_punctuation=False,
+) -> Transcript
+```
+
+## Parameters
+
+<ParamField path="audio" type="str | Path | numpy.ndarray | parselmouth.Sound" required>
+  A path to an audio file (WAV directly; other formats through ffmpeg), a NumPy array of samples, or a `parselmouth.Sound`. Every input is mixed to mono and resampled to 16 kHz the same way. See [Audio input](/guides/audio-input).
+</ParamField>
+
+<ParamField path="start" type="float | None" default="None">
+  Start of the window to transcribe, in seconds. Times in the result stay in seconds of the source audio, and the speaker's pitch range is measured on the whole recording. See [Transcribing part of a file](/guides/windows).
+</ParamField>
+
+<ParamField path="end" type="float | None" default="None">
+  End of the window, in seconds. An `end` past the end of the audio is clamped.
+</ParamField>
+
+<ParamField path="sample_rate" type="int | None" default="None">
+  Sampling rate in Hz. **Required for NumPy arrays**: 1-D, or 2-D with channels (averaged). Floats are expected in [−1, 1]; integer arrays (for example int16 PCM) are scaled from their type's full range.
+</ParamField>
+
+<ParamField path="progress" type="Callable | None" default="None">
+  A callback `progress(step, frac=None, detail=None)`. Steps: `acoustics`, `load_asr`, `transcribe`, `load_aligner`, `align`, `syllables`.
+</ParamField>
+
+<ParamField path="cpu_threads" type="int | None" default="None">
+  CPU threads for speech recognition. Default: half the logical cores, between 4 and 8.
+</ParamField>
+
+<ParamField path="use_punctuation" type="bool" default="False">
+  Also use the speech recogniser's punctuation as a phrase-boundary cue. Boundaries then agree better with human transcribers, but punctuation reflects grammar as well as sound. See [Punctuation as a boundary cue](/guides/punctuation).
+</ParamField>
+
+## Returns
+
+<ResponseField name="Transcript" type="Transcript">
+  The draft transcript with every symbol's measurement. See [Transcript](/api-reference/transcript).
+</ResponseField>
+
+## Raises
+
+<ResponseField name="FileNotFoundError">
+  The file doesn't exist.
+</ResponseField>
+
+<ResponseField name="ValueError">
+  An invalid window, a missing `sample_rate`, a file that can't be decoded, or audio without voiced speech or recognised words. Pure tones and noise are dropped as non-speech, so they end up here too.
+</ResponseField>
+
+<ResponseField name="RuntimeError">
+  A non-WAV file needs ffmpeg and it isn't installed.
+</ResponseField>
+
+## Warns
+
+<ResponseField name="UserWarning">
+  Speech recognition was unsure (mean word probability below 0.6), for example with non-English or very unclear speech. The draft is then unreliable. The value is in `Transcript.asr_confidence`.
+</ResponseField>
+
+## Repeatability
+
+Repeated calls in the same Python session give the same output. Separate sessions can recognise a few words differently; [save the transcript](/guides/saving-transcripts) if you need exactly the same one again.

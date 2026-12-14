@@ -1,0 +1,35 @@
+---
+title: "Punctuation as a boundary cue"
+description: "When to use use_punctuation=True"
+---
+
+By default, helgat decides where intonation phrases end **from the sound alone**: pauses, lengthening, pitch reset and the other prosodic cues. It can also use the punctuation the speech recogniser adds:
+
+```python
+t = speech2gat2.transcribe("recording.wav", use_punctuation=True)
+```
+
+## What changes
+
+With `use_punctuation=True`, punctuation after a word makes a boundary there more likely, and a longer pause (1.2 s instead of 0.85 s) is needed to force a boundary on its own. Only phrase boundaries are affected; the punctuation itself never appears in the transcript.
+
+| On 5 held-out conversational recordings | Prosody only (default) | `use_punctuation=True` |
+|---|---|---|
+| Phrase boundaries, κ | 0.57 (0.48–0.65) | **0.70** (0.64–0.75) |
+| Precision / recall | 73 % / 55 % | 76 % / 73 % |
+| Final pitch, κ | 0.17 | 0.17 |
+
+## Which to choose
+
+<Tabs>
+  <Tab title="Prosody only (default)">
+    Use it when the transcript should reflect **only how the speech sounded**, for example when you study prosody itself, or when you compare utterances whose words are the same but whose phrasing differs. Punctuation would bring grammar into the decision.
+  </Tab>
+  <Tab title="With punctuation">
+    Use it when you want **boundaries that agree best with human transcribers** and don't mind that some of that agreement comes from the grammar of the recognised words rather than the sound.
+  </Tab>
+</Tabs>
+
+<Note>
+  The command line always uses the default (prosody only).
+</Note>

@@ -1,0 +1,53 @@
+---
+title: "Command line"
+description: "The speech2gat2 command"
+---
+
+Installing helgat adds a `speech2gat2` command.
+
+```bash
+speech2gat2 recording.wav
+```
+
+```text
+001   S:  execution KILLS instantly?
+002       (-)
+003       LIFE imprisonment kills by degrees.
+```
+
+## Options
+
+<ParamField path="audio" type="path" required>
+  The audio file: WAV, or any format ffmpeg can read.
+</ParamField>
+
+<ParamField path="--start" type="seconds">
+  Start of the window to transcribe. See [Transcribing part of a file](/guides/windows).
+</ParamField>
+
+<ParamField path="--end" type="seconds">
+  End of the window to transcribe.
+</ParamField>
+
+<ParamField path="--explain" type="flag">
+  Print the measurement behind every symbol after the transcript, like `Transcript.explain()`.
+</ParamField>
+
+<ParamField path="--json" type="path">
+  Also save the full result as JSON (see [Saving transcripts](/guides/saving-transcripts)).
+</ParamField>
+
+## Examples
+
+```bash
+speech2gat2 recording.mp3 --start 3.2 --end 5.0 --explain
+speech2gat2 recording.wav --json recording.gat2.json
+```
+
+## Errors
+
+A missing or undecodable file, audio without speech, or a missing ffmpeg is printed as one line, and the command exits with code **2**:
+
+```text
+speech2gat2: error: …
+```

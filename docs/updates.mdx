@@ -1,0 +1,57 @@
+---
+title: "Updates"
+description: "What changed in each version of helgat"
+---
+
+<Update label="Development version" description="0.5.1.dev0">
+  ### Load a saved transcript back
+
+  - `Transcript.from_json(path_or_string)` and `Transcript.from_dict(d)` rebuild a transcript saved with `to_json()` or `to_dict()`. A stored transcript stays exactly as it was made, which matters because separate Python sessions can recognise a few words differently. See [Saving transcripts](/guides/saving-transcripts).
+
+  Install the development version to use it:
+
+  ```bash
+  pip install "helgat @ git+https://github.com/rudi-q/helgat.git"
+  ```
+</Update>
+
+<Update label="December 5, 2026" description="v0.5.0">
+  ### Phrase boundaries from a trained prosodic model
+
+  - **New phrase-boundary detector (`phrasing.py`).** A two-stage model combines measured silences, pre-boundary lengthening (normalised by the expected length of each word's phonemes), post-boundary anacrusis, pitch reset, intensity and creak at the edges, and multi-scale wavelet boundary valleys (Suni et al., 2017). It was trained on 6 Santa Barbara Corpus recordings. On 5 unseen recordings, boundary agreement with expert transcribers rises from **κ 0.40 to 0.57** with prosody alone (95 % CI 0.48–0.65; precision 73 %), and from 0.66 to **0.70** with `use_punctuation=True`.
+  - **Final pitch:** pitch rules decide the clear cases, and a 15-feature classifier trained on the same 6 recordings decides ambiguous endings. Held-out final-pitch κ is 0.17 across 822 matched phrase ends.
+  - **Reproducible training** (`training/`): scripts with fixed seeds regenerate the model weights and the 6-fold ablation table.
+  - 0.4.0 was never released on its own; its changes ship with 0.5.0.
+</Update>
+
+<Update label="0.4.0" description="included in v0.5.0">
+  ### Prosody-only phrasing, a final-pitch classifier, robust input
+
+  - **Phrase boundaries from prosody only by default.** Speech-recognition punctuation became an opt-in cue (`use_punctuation=True`), because it reflects grammar as well as sound.
+  - **Final pitch:** pitch decides clear cases (a clear high rise → `?`, a fall to the bottom 10 % of the range → `.`), a small logistic-regression classifier decides the rest.
+  - **One input path:** WAV, other formats via ffmpeg, NumPy arrays and Praat sounds are all mixed to mono and resampled to 16 kHz the same way. A WAV and a lossless FLAC of the same audio give identical results. Integer arrays are scaled from their type's full range.
+  - **Non-speech:** pure tones and noise raise a clear `ValueError`; a `UserWarning` flags low recognition confidence, and `Transcript.asr_confidence` gives the mean word probability.
+  - **Long audio:** forced alignment runs in pieces of about 30 s, so long recordings work in one call with bounded memory.
+  - **More repeatable:** Whisper's sampling fallback uses a fixed seed, so runs in the same Python session agree.
+  - **Clearer errors** for undecodable files and a missing ffmpeg; the command line prints them and exits with code 2.
+  - **Tests** on public-domain LibriVox speech and Praat-manipulated versions of it.
+  - **Licence and notices:** `LICENSE` and `NOTICE.md`, including the non-commercial licence of the MMS aligner model.
+</Update>
+
+<Update label="November 24, 2026" description="v0.3.0">
+  ### Tuned phrase boundaries and a new final-pitch measurement
+
+  - Tuned phrase-boundary cues, a new way of measuring the pitch movement at the end of a phrase, and a `cpu_threads` option.
+</Update>
+
+<Update label="November 14, 2026" description="v0.2.0">
+  ### Dictionary stress for capitals
+
+  - Capitals go on the dictionary-stressed syllable (CMU Pronouncing Dictionary), fewer spurious pitch jumps, and the speaker's pitch reference is measured on the whole file.
+</Update>
+
+<Update label="November 10, 2026" description="v0.1.0">
+  ### First version
+
+  - `speech2gat2.transcribe()` and the `speech2gat2` command.
+</Update>

@@ -1,0 +1,52 @@
+---
+title: "Transcribing part of a file"
+description: "Use start and end to transcribe a window of a longer recording"
+---
+
+```python
+t = speech2gat2.transcribe("recording.wav", start=3.2, end=5.0)
+```
+
+Only the part between `start` and `end` (in seconds) is transcribed. An `end` past the end of the audio is clamped.
+
+## Times stay in the whole recording
+
+All times in the result (`Line.start`, `Symbol.start`, `WordInfo.start` …) are in seconds of the **source audio**, not of the window. `t.start` and `t.end` give the analysed window.
+
+```python
+t = speech2gat2.transcribe("recording.wav", start=30, end=40)
+t.lines[0].start    # e.g. 30.42, not 0.42
+```
+
+## The pitch range comes from the whole file
+
+Several symbols depend on where the pitch is *within the speaker's range*: `?` needs a rise ending in the top 60 %, `.` a fall ending in the bottom 10 %. helgat measures that range on **the whole recording you pass in**, even when you transcribe only a window.
+
+This is why windows give better results than separate short files:
+
+<CardGroup cols={2}>
+  <Card title="Do this" icon="check">
+    Record all of a speaker's items in one file and transcribe each item as a window. The range is estimated from all of their speech.
+  </Card>
+  <Card title="Avoid this" icon="xmark">
+    Cutting each item into its own one- or two-word file. There is too little speech to estimate a reliable range, so rises and falls are judged against the wrong reference.
+  </Card>
+</CardGroup>
+
+```python
+items = {
+    "statement": (34.1, 35.3),
+    "question":  (39.2, 40.7),
+}
+for label, (start, end) in items.items():
+    t = speech2gat2.transcribe("session.wav", start=start, end=end)
+    print(f"{label:10} {t.lines[0].text}")
+```
+
+A whole-file transcript and a window over the same stretch give the same line: in helgat's tests, `LIFE imprisonment kills by degrees.` comes out identically both ways.
+
+## From the command line
+
+```bash
+speech2gat2 recording.wav --start 3.2 --end 5.0
+```

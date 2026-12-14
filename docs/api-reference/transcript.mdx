@@ -1,0 +1,85 @@
+---
+title: "Transcript"
+description: "The result of transcribe()"
+---
+
+```python
+from helgat.speech2gat2 import Transcript
+```
+
+A draft GAT 2 transcript. All times are in seconds of the source audio.
+
+## Attributes
+
+<ResponseField name="text" type="str">
+  The full GAT 2 transcript: numbered lines, speaker `S:` on the first line. `str(t)` and `print(t)` give the same.
+</ResponseField>
+
+<ResponseField name="lines" type="list[Line]">
+  One [`Line`](/api-reference/lines-and-symbols#line) per intonation phrase or pause line.
+</ResponseField>
+
+<ResponseField name="words" type="list[WordInfo]">
+  Each recognised word with its timing, prominence and syllables. See [`WordInfo`](/api-reference/lines-and-symbols#wordinfo).
+</ResponseField>
+
+<ResponseField name="start" type="float">
+  Start of the analysed window.
+</ResponseField>
+
+<ResponseField name="end" type="float">
+  End of the analysed window.
+</ResponseField>
+
+<ResponseField name="speaker_f0_hz" type="float">
+  The speaker's median pitch (F0) over the whole recording, in Hz.
+</ResponseField>
+
+<ResponseField name="asr_confidence" type="float | None">
+  Mean word probability from speech recognition, 0–1. Below 0.6 a `UserWarning` is raised.
+</ResponseField>
+
+<ResponseField name="thresholds" type="dict[str, float]">
+  The decision thresholds used (a copy of [`THRESHOLDS`](/api-reference/constants)).
+</ResponseField>
+
+<ResponseField name="weights" type="dict[str, float]">
+  The prominence weights used (a copy of [`WEIGHTS`](/api-reference/constants)).
+</ResponseField>
+
+## Methods
+
+<ResponseField name="explain()" type="None">
+  Prints the transcript, then every symbol with the measurement behind it. `(?)` marks uncertain decisions. See [Reading the output](/guides/reading-the-output#why-each-symbol-was-chosen).
+</ResponseField>
+
+<ResponseField name="to_dict()" type="dict">
+  Everything as plain Python data (JSON-serialisable).
+</ResponseField>
+
+<ResponseField name="to_json(path=None, indent=2)" type="str">
+  Everything as JSON. Also written to `path` if given.
+</ResponseField>
+
+<ResponseField name="Transcript.from_json(source)" type="Transcript">
+  Class method. Loads a transcript saved with `to_json()`, from a file path or a JSON string. Added after 0.5.0 (development version).
+</ResponseField>
+
+<ResponseField name="Transcript.from_dict(d)" type="Transcript">
+  Class method. Rebuilds a transcript from `to_dict()` output. Added after 0.5.0 (development version).
+</ResponseField>
+
+## In Jupyter
+
+Evaluating a `Transcript` in a notebook renders it: accents in bold, final pitch and jumps highlighted, the measurement on hover, and uncertain symbols with a dotted underline.
+
+## Example
+
+```python
+t = speech2gat2.transcribe("tests/data/bet_execution.wav")
+
+t.lines[0].text          # 'execution KILLS instantly?'
+t.asr_confidence         # 0.951
+len(t.words)             # number of recognised words
+t.to_json("bet.gat2.json")
+```
