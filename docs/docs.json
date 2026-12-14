@@ -1,11 +1,11 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "maple",
-  "name": "helgat",
+  "theme": "almond",
+  "name": "HelGAT",
   "colors": {
-    "primary": "#E8590C",
-    "light": "#FF9354",
-    "dark": "#B8440A"
+    "primary": "#0F5F7A",
+    "light": "#5BBFE0",
+    "dark": "#0A4459"
   },
   "favicon": "/favicon.svg",
   "logo": {

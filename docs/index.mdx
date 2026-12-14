@@ -3,7 +3,7 @@ title: "Introduction"
 description: "Automatic GAT 2 transcription of English speech, measured from the audio"
 ---
 
-**helgat** turns English speech into a draft **basic-level GAT 2 transcript** (Selting et al., 2009; Couper-Kuhlen & Barth-Weingarten, 2011). It shows how the words were said, not only which words were said: intonation phrases, focus accents, final pitch movements, pauses and pitch jumps. Every symbol comes with the measurement behind it.
+**HelGAT** turns English speech into a draft **basic-level GAT 2 transcript** (Selting et al., 2009; Couper-Kuhlen & Barth-Weingarten, 2011). It shows how the words were said, not only which words were said: intonation phrases, focus accents, final pitch movements, pauses and pitch jumps. Every symbol comes with the measurement behind it.
 
 ```python
 from helgat import speech2gat2
@@ -35,23 +35,23 @@ A plain transcript of the same recording would only say *execution kills instant
 ## What to expect
 
 <Warning>
-  **Experimental research software.** Single speaker, English only, clean recordings. The output is a draft to check by ear, not a finished transcript. Because of a model it downloads, helgat may only be used **non-commercially** (see [Citing and licence](/how-it-works/citing-and-licence)).
+  **Experimental research software.** Single speaker, English only, clean recordings. The output is a draft to check by ear, not a finished transcript. Because of a model it downloads, HelGAT may only be used **non-commercially** (see [Citing and licence](/how-it-works/citing-and-licence)).
 </Warning>
 
-On five conversational recordings it never saw during development, helgat agrees with expert transcribers on phrase boundaries at κ 0.57 (0.70 when speech-recognition punctuation is also used) and on pauses at κ 0.53. Final pitch and focus accents are rougher. The full figures are under [Accuracy](/how-it-works/accuracy).
+On five conversational recordings that were never used for training or tuning, HelGAT agrees with expert transcribers on phrase boundaries at κ 0.57 (0.70 when speech-recognition punctuation is also used) and on pauses at κ 0.53. Final pitch and focus accents are rougher. The full figures are under [Accuracy](/how-it-works/accuracy).
 
 <CardGroup cols={2}>
   <Card title="Installation" icon="download" href="/installation">
-    Install helgat with pip and get the models.
+    Install HelGAT with pip and get the models.
   </Card>
   <Card title="Quickstart" icon="play" href="/quickstart">
     Your first transcript in a few lines.
   </Card>
   <Card title="Reading the output" icon="book-open" href="/guides/reading-the-output">
-    What each GAT 2 symbol means and how helgat decides it.
+    What each GAT 2 symbol means and how HelGAT decides it.
   </Card>
   <Card title="Accuracy" icon="chart-simple" href="/how-it-works/accuracy">
-    How close helgat comes to human transcribers.
+    How close HelGAT comes to human transcribers.
   </Card>
 </CardGroup>
 

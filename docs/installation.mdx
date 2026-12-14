@@ -1,6 +1,6 @@
 ---
 title: "Installation"
-description: "Install helgat and the models it downloads"
+description: "Install HelGAT and the models it downloads"
 ---
 
 You need **Python 3.10 or newer**. WAV files work out of the box; for MP3, M4A, FLAC, OGG and other formats you also need [ffmpeg](https://ffmpeg.org) on the PATH.
@@ -32,7 +32,7 @@ You need **Python 3.10 or newer**. WAV files work out of the box; for MP3, M4A, 
 </Tabs>
 
 <Tip>
-  **Smaller install on Linux.** Plain `pip` brings the CUDA build of PyTorch (several GB), which helgat doesn't need. Install the CPU build first:
+  **Smaller install on Linux.** Plain `pip` brings the CUDA build of PyTorch (several GB), which HelGAT doesn't need. Install the CPU build first:
 
   ```bash
   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
@@ -52,7 +52,7 @@ A message is logged before each download. After that, a short clip takes a few s
 
 ## Jupyter
 
-Select the environment you installed helgat into as the notebook's kernel (in VS Code: *Select Kernel*), or register it once:
+Select the environment you installed HelGAT into as the notebook's kernel (in VS Code: *Select Kernel*), or register it once (this needs `pip install ipykernel`):
 
 ```bash
 python -m ipykernel install --user --name helgat --display-name "Python (helgat)"
@@ -60,7 +60,7 @@ python -m ipykernel install --user --name helgat --display-name "Python (helgat)
 
 ## Kaggle and Colab
 
-helgat runs on the free CPU notebooks of both. No GPU is needed.
+HelGAT runs on the free CPU notebooks of both. No GPU is needed.
 
 ```python
 %pip install --quiet "helgat @ git+https://github.com/rudi-q/helgat.git@v0.5.0"

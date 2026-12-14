@@ -36,9 +36,9 @@ description: "Files, arrays and Praat sounds, and how to get good recordings"
 
 ## Getting a good recording
 
-helgat works from pitch, loudness and timing, so anything that distorts those changes the transcript.
+HelGAT works from pitch, loudness and timing, so anything that distorts those changes the transcript.
 
-- **One speaker.** helgat doesn't separate speakers or handle overlapping talk; everything is written as one speaker `S:`.
+- **One speaker.** HelGAT doesn't separate speakers or handle overlapping talk; everything is written as one speaker `S:`.
 - **A quiet room.** Even quiet background noise changes some decisions. At 30 dB signal-to-noise ratio phrase boundaries mostly survive, but about a third of final-pitch symbols flip.
 - **No audio processing.** Echo cancellation, noise suppression and automatic gain (common in browsers and meeting apps) change loudness and pitch cues. Switch them off if you can.
 - **Lossless formats when possible.** MP3 or OGG versions of a recording can give slightly different symbols than the WAV, because compression changes the audio.
@@ -70,4 +70,4 @@ t = speech2gat2.transcribe("recording.wav", cpu_threads=2)
 
 ## Non-speech
 
-Pure tones and noise are rejected with a `ValueError`. Music can still produce a made-up transcript, so don't run helgat on recordings with music.
+Pure tones and noise are rejected with a `ValueError`. Music can still produce a made-up transcript, so don't run HelGAT on recordings with music.

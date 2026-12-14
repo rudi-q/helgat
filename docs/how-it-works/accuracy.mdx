@@ -1,6 +1,6 @@
 ---
 title: "Accuracy"
-description: "How close helgat comes to expert transcribers"
+description: "How close HelGAT comes to expert transcribers"
 ---
 
 <Info>
@@ -11,7 +11,7 @@ Agreement is given as **Cohen's κ**: 1 = perfect agreement, 0 = no better than 
 
 ## Held-out benchmark
 
-helgat 0.5.0 was scored once, after all code and weights were frozen, on **5 conversational recordings from the Santa Barbara Corpus of Spoken American English** that were never used for training or model selection (`SBC017`, `SBC020`, `SBC036`, `SBC040`, `SBC052`; about 75 minutes of conversation). The confidence intervals are 95 % bootstrap intervals over recordings.
+HelGAT 0.5.0 was scored once, after all code and weights were frozen, on **5 conversational recordings from the Santa Barbara Corpus of Spoken American English** that were never used for training or model selection (`SBC017`, `SBC020`, `SBC036`, `SBC040`, `SBC052`; about 75 minutes of conversation). The confidence intervals are 95 % bootstrap intervals over recordings.
 
 | Measure | 0.4.0 | **0.5.0** | 0.5.0 with `use_punctuation=True` | Two human experts |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ helgat 0.5.0 was scored once, after all code and weights were frozen, on **5 con
 | Final pitch (rising / continuing / final) | 0.20 | **0.17** (0.06–0.28) | 0.17 | 0.74 |
 | Focus accents | – | not marked in this corpus | – | – |
 
-- **Phrase boundaries** (prosody only): F1 0.63, precision 73 %, recall 55 %. When helgat starts a new line, it is usually right; it misses about half of the boundaries the experts mark. With punctuation: F1 0.75, precision 76 %, recall 73 %.
+- **Phrase boundaries** (prosody only): F1 0.63, precision 73 %, recall 55 %. When HelGAT starts a new line, it is usually right; it misses about half of the boundaries the experts mark. With punctuation: F1 0.75, precision 76 %, recall 73 %.
 - **Pauses:** pauses shorter than about 0.2 s are usually missed.
 - **Final pitch:** 51 % accuracy across 822 matched phrase ends. 0.4.0's slightly higher κ was measured on 501 mostly turn-final endings after long pauses. 0.5.0 finds 64 % more boundaries, including many pause-free phrase-internal ones whose endings are harder to tell apart.
 
@@ -46,7 +46,7 @@ These were inspected during development, so they are not independent benchmarks.
     - **Pauses:** inserted silences of 0.2 s or more are found in 100 % of clips (85/85); 0.10–0.15 s silences in 21 % (4/19).
   </Accordion>
   <Accordion title="Robustness">
-    Compared with helgat's own output on clean audio: MP3 at 32 kbps, sample-rate changes, volume scaling and stereo leave most decisions intact (boundary κ ≥ 0.82). White noise at 30 dB signal-to-noise ratio keeps boundaries around κ 0.82 but flips about a third of final-pitch symbols. At 10 dB, or with competing talk, recognition and pitch tracking degrade sharply. Telephone band-limiting mainly hurts accents and final pitch.
+    Compared with HelGAT's own output on clean audio: MP3 at 32 kbps, sample-rate changes, volume scaling and stereo leave most decisions intact (boundary κ ≥ 0.82). White noise at 30 dB signal-to-noise ratio keeps boundaries around κ 0.82 but flips about a third of final-pitch symbols. At 10 dB, or with competing talk, recognition and pitch tracking degrade sharply. Telephone band-limiting mainly hurts accents and final pitch.
   </Accordion>
 </AccordionGroup>
 

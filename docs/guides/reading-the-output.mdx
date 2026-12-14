@@ -1,9 +1,9 @@
 ---
 title: "Reading the output"
-description: "What each GAT 2 symbol means and how helgat decides it"
+description: "What each GAT 2 symbol means and how HelGAT decides it"
 ---
 
-helgat writes a **basic-level GAT 2 transcript**: one intonation phrase per line, with the prosody marked in the text itself.
+HelGAT writes a **basic-level GAT 2 transcript**: one intonation phrase per line, with the prosody marked in the text itself.
 
 ```text
 001   S:  execution KILLS instantly?
@@ -13,13 +13,13 @@ helgat writes a **basic-level GAT 2 transcript**: one intonation phrase per line
 005       who is the more huMANE executioner.
 ```
 
-- Lines are numbered `001`, `002` …; the speaker label `S:` is on the first line (helgat assumes one speaker).
+- Lines are numbered `001`, `002` …; the speaker label `S:` is on the first line (HelGAT assumes one speaker).
 - Words are in lower case; speech-recognition punctuation is removed.
 - Pauses between phrases get their own line.
 
 ## The symbols
 
-| Symbol | Meaning | How helgat decides it |
+| Symbol | Meaning | How HelGAT decides it |
 |---|---|---|
 | new line | Intonation phrase boundary | A pause of at least 0.85 s, or a prosodic boundary probability of at least 0.45 from the phrasing model (pause, lengthening, pitch reset, intensity, wavelet cues) |
 | `akZENT` | Focus accent | The word with the most prominent syllable in the phrase; the capitals go on its dictionary-stressed syllable |
@@ -79,7 +79,7 @@ for line in t.lines:
     The weakest part (held-out κ 0.17). Near-level endings are usually written as falls. Listen to every `?`, `,`, `-`, `;` and `.` you rely on.
   </Accordion>
   <Accordion title="Focus accents">
-    helgat picks one accent per phrase from pitch height, loudness and length, and leans towards early words. A deliberately shifted stress ("I said EXport, not IMport") still gets capitals on the dictionary syllable.
+    HelGAT picks one accent per phrase from pitch height, loudness and length, and leans towards early words. A deliberately shifted stress ("I said EXport, not IMport") still gets capitals on the dictionary syllable.
   </Accordion>
   <Accordion title="Short pauses">
     Pauses shorter than about 0.2 s are usually missed, and the short/long pause classes are rough.

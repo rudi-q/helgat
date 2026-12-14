@@ -20,7 +20,7 @@ t.lines[0].start    # e.g. 30.42, not 0.42
 
 ## The pitch range comes from the whole file
 
-Several symbols depend on where the pitch is *within the speaker's range*: `?` needs a rise ending in the top 60 %, `.` a fall ending in the bottom 10 %. helgat measures that range on **the whole recording you pass in**, even when you transcribe only a window.
+Several symbols depend on where the pitch is *within the speaker's range*: `?` needs a rise ending in the top 60 %, `.` a fall ending in the bottom 10 %. HelGAT measures that range on **the whole recording you pass in**, even when you transcribe only a window.
 
 This is why windows give better results than separate short files:
 
@@ -43,7 +43,7 @@ for label, (start, end) in items.items():
     print(f"{label:10} {t.lines[0].text}")
 ```
 
-A whole-file transcript and a window over the same stretch give the same line: in helgat's tests, `LIFE imprisonment kills by degrees.` comes out identically both ways.
+A whole-file transcript and a window over the same stretch give the same line: in HelGAT's tests, `LIFE imprisonment kills by degrees.` comes out identically both ways.
 
 ## From the command line
 
