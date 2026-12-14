@@ -3,9 +3,9 @@
   "theme": "maple",
   "name": "helgat",
   "colors": {
-    "primary": "#3F5BB8",
-    "light": "#8EA4F0",
-    "dark": "#2F4594"
+    "primary": "#E8590C",
+    "light": "#FF9354",
+    "dark": "#B8440A"
   },
   "favicon": "/favicon.svg",
   "logo": {
